@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>msgdef · explore round 2</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2de; --soft: #f1f1ee;
+    --accent: #3b5bdb; --accent-soft: #e7ecff; --good: #2b8a3e; --good-soft: #e6f4ea; --bad: #c92a2a; --bad-soft: #fdecec;
+    --warn: #b7791f; --warn-soft: #fdf3e1; --radius: 12px;
+    --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141416; --card: #1d1d20; --ink: #ececec; --muted: #9a9aa2; --line: #303036; --soft: #18181b;
+      --accent: #7b93ff; --accent-soft: #232b4a; --good: #69db7c; --good-soft: #1d3324; --bad: #ff8787; --bad-soft: #3d2020;
+      --warn: #f0b955; --warn-soft: #3a2e18; }
+  }
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 130px; }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
+  .round { display: inline-block; font-weight: 600; font-size: 12px; background: var(--accent-soft); color: var(--accent);
+    border-radius: 999px; padding: 3px 10px; margin: 8px 0 24px; letter-spacing: .01em; }
+
+  /* cards */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px 20px; margin-bottom: 18px; }
+  .card h2 { font-size: 17px; font-weight: 650; margin: 0 0 4px; letter-spacing: -.01em; display: flex; align-items: center; }
+  .num { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft);
+    color: var(--accent); font: 700 12px var(--ui); margin-right: 10px; }
+  .why { font-size: 13.5px; color: var(--muted); margin: 0 0 14px; }
+  .why b { font-weight: 600; color: var(--ink); }
+
+  /* playback */
+  .sticky { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius);
+    padding: 20px 24px; margin-bottom: 26px; }
+  .sticky h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  .pb { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+  .pb:first-of-type { border-top: 0; padding-top: 2px; }
+  .pb .t { flex: 1; }
+  .pb.yes .t { color: var(--good); } .pb.no .t { text-decoration: line-through; color: var(--muted); }
+  .pbb { display: flex; gap: 6px; flex: none; }
+  .mini { font: 500 12px var(--ui); border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  .mini:hover { color: var(--ink); border-color: var(--muted); }
+  .mini.on.y { background: var(--good); color: #fff; border-color: var(--good); }
+  .mini.on.n { background: var(--bad); color: #fff; border-color: var(--bad); }
+  .pbfix { width: 100%; margin-top: 8px; font: 14px var(--ui); padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--soft); color: var(--ink); }
+  .conf { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+  .conf.nx { margin: 2px 0 12px; padding-top: 0; border-top: 0; }
+  /* BUG-023: what pressing the plan option does, exactly (it is the approval) */
+  .ifacc { border: 1px solid color-mix(in srgb, #3fa46a 50%, transparent); border-left: 4px solid #3fa46a; background: color-mix(in srgb, #3fa46a 8%, transparent);
+    border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; font-size: 13.5px; }
+  .ifacc .ifh { color: #3fa46a; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+  .ifacc ul { margin: 4px 0; padding-left: 20px; } .ifacc li { margin: 2px 0; }
+  .ifacc pre { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--card); font-size: 12px; overflow-x: auto; white-space: pre-wrap; }
+  .ifacc pre .add { color: #3fa46a; } .ifacc pre .del { color: #d9534f; }
+  /* FEAT-017: the plan page's overview: design decisions, the result, the tickets (tree and board) */
+  .pdec { list-style: none; padding: 0; margin: 4px 0 0; } .pdec li { padding: 5px 0; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: baseline; }
+  .pdec li:first-child { border-top: 0; } .pdec .ref { margin-left: auto; flex: none; font: 600 11px var(--mono); color: var(--muted); }
+  .pres { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; background: var(--soft); } .pres svg { display: block; max-width: 100%; max-height: 280px; margin: 0 auto; }
+  .ptk { margin: 6px 0 2px; } .ptk .tkh { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 4px; }
+  .tkr { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); margin: 3px 0; font-size: 13px; }
+  .tkr.sub { margin-left: 22px; } .tkr .tid { font: 600 11px var(--mono); } .tkr .tid.bug { color: var(--bad); } .tkr .tid.feat { color: var(--accent); } .tkr .tid.task { color: var(--muted); }
+  .tkr .tag { margin-left: auto; flex: none; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 9px; padding: 0 7px; }
+  .tkr .tag + .tag { margin-left: 4px; } .tkr .new { color: #3fa46a; font-size: 10.5px; font-weight: 700; flex: none; }
+  .ifacc .tkc { list-style: none; margin: 0 0 4px 30px; padding-left: 0; font-size: 12px; color: var(--muted); } .ifacc .tkc li { margin: 1px 0; }
+  .ifacc .tkr.sub + .tkc { margin-left: 52px; }
+  .pdec li { flex-wrap: wrap; } .dref { color: var(--accent); cursor: pointer; text-decoration: underline dotted; background: none; border: 0; padding: 0; font: inherit; }
+  .dbox { flex-basis: 100%; margin: 6px 0 2px; padding: 8px 10px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--soft); font-size: 12.5px; white-space: pre-wrap; }
+  .pbd { display: grid; gap: 6px; } .pbd .grp { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--card); }
+  .pbd .gh { font-size: 12px; font-weight: 600; margin-bottom: 3px; } .pbd .gh small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .pbd .grp.ms { border-left: 3px solid var(--accent); } .pbd .hit { border-color: #3fa46a; box-shadow: 0 0 0 1px #3fa46a55; }
+  .ifacc details { margin-top: 8px; } .ifacc summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }   /* BUG-020: in "What next?", right above the choices */
+  .meter { display: inline-block; width: 120px; height: 6px; border-radius: 3px; background: var(--line); vertical-align: middle; margin: 0 8px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+
+  /* inputs */
+  textarea, input[type=text] { width: 100%; font: 14.5px var(--ui); color: var(--ink); background: var(--soft); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 12px; transition: border-color .15s, box-shadow .15s; }
+  textarea:focus, input[type=text]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--card); }
+  textarea { min-height: 96px; resize: vertical; }
+  textarea.mono { font: 13px/1.5 var(--mono); min-height: 160px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { font: 500 14px var(--ui); background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; transition: all .12s; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .chip.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* what next */
+  .next { display: grid; gap: 12px; margin-bottom: 4px; }
+  .opt { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; cursor: pointer; background: var(--card); text-align: left; color: var(--ink); font: inherit; transition: all .12s; }
+  .opt:hover { border-color: var(--accent); }
+  .opt b { font-size: 15px; font-weight: 650; display: block; margin-bottom: 2px; }
+  .opt small { color: var(--muted); font-size: 13px; }
+  .opt.sel { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+
+  /* bottom bar */
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px);
+    border-top: 1px solid var(--line); padding: 12px 24px; display: flex; gap: 12px; align-items: center; justify-content: center; z-index: 5; }
+  .bar .st { color: var(--muted); font-size: 13.5px; }
+  .btn { font: 600 14px var(--ui); border-radius: 8px; padding: 8px 18px; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  #msg { font-size: 13.5px; }
+  #msg.ok { color: var(--good); } #msg.err { color: var(--bad); }
+  details { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  details summary { cursor: pointer; }
+  details pre { white-space: pre-wrap; font: 12px/1.5 var(--mono); background: var(--card); border: 1px solid var(--line); padding: 12px; border-radius: 8px; color: var(--ink); }
+
+  /* design options */
+  .fig { margin: 4px 0 16px; }
+  .dopts { display: grid; gap: 12px; margin-bottom: 12px; }
+  .dopt { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: var(--card); display: flex; flex-direction: column; gap: 10px; transition: all .12s; }
+  .dopt:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .dopt.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent-soft) 40%, var(--card)); }
+  .dh { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .dh b { font-size: 14.5px; font-weight: 650; }
+  .rec { font: 600 11px var(--ui); background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  .dopt pre { font: 12px/1.5 var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0; overflow-x: auto; }
+  .dopt ul { margin: 0; padding-left: 18px; font-size: 13px; flex: 1; }
+  .dopt li { margin: 2px 0; }
+  .dopt li.pro::marker { content: "+  "; color: var(--good); font-weight: 700; }
+  .dopt li.con::marker { content: "−  "; color: var(--bad); font-weight: 700; }
+  .dopt .chip { align-self: flex-start; }
+  .dnote { font-size: 13px; color: var(--muted); background: var(--warn-soft); border-radius: 8px; padding: 8px 12px; margin: 4px 0 12px; }
+
+  /* ranking */
+  ol.rank { list-style: none; padding: 0; margin: 0 0 12px; }
+  .rank li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  .rank .rk { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 700 12px var(--ui); }
+  .rank .rl { flex: 1; font-size: 14px; }
+  .rank .mini:disabled { opacity: .3; cursor: default; }
+
+  /* trade-off pairs */
+  .pair { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 10px; align-items: stretch; margin-bottom: 10px; }
+  .side { font: 14px/1.4 var(--ui); text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+  .side:hover { border-color: var(--accent); }
+  .side.sel { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+  .pair .vs { align-self: center; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .pair .dep { align-self: center; }
+
+  /* figures from earlier rounds */
+  .codes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .codes > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
+  .codes b { font-size: 14px; font-weight: 650; }
+  .codes pre { font: 12px/1.45 var(--mono); margin: 6px 0; overflow-x: auto; }
+  .codes small { font-size: 12px; color: var(--muted); }
+  .spec { position: relative; height: 130px; }
+  .spec-bar { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--accent), #9775fa 50%, var(--good)); }
+  .spec-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .spec-items { position: relative; height: 92px; }
+  .spec-items span { position: absolute; top: 6px; font-size: 13.5px; font-weight: 600; white-space: nowrap; padding-left: 8px; border-left: 2px solid var(--line); }
+  .spec-items small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); }
+  .layers { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+  .layers div { flex: 1; min-width: 110px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13.5px; font-weight: 600; background: var(--card); }
+  .layers div b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--soft); color: var(--muted); font: 700 11px var(--ui); margin-right: 6px; }
+  .layers div small { display: block; font-weight: 400; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .layers div.hl { border-color: var(--accent); background: var(--accent-soft); }
+  .layers i { align-self: center; font-style: normal; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .dopts { grid-template-columns: 1fr !important; }
+    .next { grid-template-columns: 1fr !important; }
+    .pair { grid-template-columns: 1fr; }
+  }
+  /* "Explain more" button + Claude's explanation block */
+  .xbtn { margin-left: auto; flex: none; font: 600 12.5px var(--ui); border: 1px solid var(--line); background: var(--card); color: var(--accent);
+    border-radius: 999px; padding: 4px 12px; cursor: pointer; transition: all .12s; }
+  .xbtn:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .xbtn:disabled { opacity: .5; cursor: default; }
+  .xslot:empty { display: none; }
+  .xp { border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 35%, var(--card));
+    border-radius: 10px; padding: 16px 18px; margin: 0 0 16px; font-size: 14px; animation: xin .35s ease; }
+  @keyframes xin { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .xpart + .xpart { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .xlvl { font: 700 11px var(--ui); text-transform: uppercase; letter-spacing: .06em; color: var(--accent); margin-bottom: 8px; }
+  .xp h4 { margin: 14px 0 6px; font-size: 14px; } .xp h4:first-child { margin-top: 0; }
+  .xp p { margin: 6px 0; } .xp ul, .xp ol { margin: 6px 0; padding-left: 20px; } .xp li { margin: 3px 0; }
+  .xp code { font: 12.5px var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .xp pre { font: 12px/1.5 var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; margin: 8px 0; }
+  .xp table { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0; }
+  .xp th, .xp td { text-align: left; padding: 6px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .xp th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .xp .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 8px 0; }
+  .xp .cols > div { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .xp .callout { background: var(--warn-soft); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+  .xp .good { color: var(--good); font-weight: 600; } .xp .bad { color: var(--bad); font-weight: 600; }
+  .xp svg { display: block; width: 100%; height: auto; margin: 8px 0; font: 12px var(--ui); }
+  .xp svg text { fill: var(--ink); } .xp svg text.m { fill: var(--muted); font-size: 11px; }
+  .xp svg .box { fill: var(--card); stroke: var(--muted); stroke-width: 1.3; }
+  .xp svg .acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.3; }
+  .xp svg .ok { fill: var(--good-soft); stroke: var(--good); stroke-width: 1.3; }
+  .xp svg .no { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.3; }
+  .xp svg .ln { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  .xwait { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--muted); padding: 10px 14px; margin: 0 0 14px;
+    border: 1px dashed var(--line); border-radius: 10px; }
+  .spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: sp .8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .xerr { font-size: 13px; color: var(--bad); background: var(--bad-soft); border-radius: 8px; padding: 8px 12px; margin: 0 0 14px; }
+
+/* ---- timeline ---- */
+.tl { position: sticky; top: 0; z-index: 5; margin: -8px -4px 18px; padding: 10px 12px 9px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.tl .tlh { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); margin-bottom: 7px; }
+.tl .tlh b { color: var(--ink); font-weight: 600; }
+.tl .stages { display: grid; grid-template-columns: var(--cols); gap: 6px; }
+.tl .stg { min-width: 0; border-radius: 8px; padding: 6px 8px 7px; background: var(--soft); border: 1px solid var(--line); }
+.tl .stg.cur { border-color: var(--accent); background: var(--accent-soft); }
+.tl .stg.fut { opacity: .55; background: none; border-style: dashed; }
+.tl .sn { display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.tl .sn span { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.tl .dots { display: flex; gap: 4px; margin-top: 6px; align-items: center; min-height: 14px; }
+.tl .dot { flex: 1; max-width: 46px; height: 6px; border-radius: 3px; background: var(--good); opacity: .8; position: relative; text-decoration: none; }
+.tl .dot:hover { opacity: 1; outline: 2px solid color-mix(in srgb, var(--good) 35%, transparent); }
+.tl .dot.skip { background: repeating-linear-gradient(90deg, var(--good) 0 4px, transparent 4px 7px); }
+.tl .dot.now { background: var(--accent); opacity: 1; animation: tlp 1.6s ease-in-out infinite; }
+@keyframes tlp { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); } }
+.tl .none { font-size: 11px; color: var(--muted); }
+.tl .tlnew { font-size: 12px; color: var(--muted); margin-top: 7px; } .tl .tlnew a { color: var(--accent); font-weight: 600; }
+.tl .tip { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: none; white-space: nowrap; font: 11.5px var(--ui); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 7px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.tl .dot:hover .tip, .tl .dot:focus .tip { display: block; }
+@media (prefers-reduced-motion: reduce) { .tl .dot.now { animation: none; } }
+
+/* ---- plan ---- */
+.sech { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 10px; display: flex; align-items: center; gap: 10px; }
+.sech::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.vision { font-size: 19px; line-height: 1.5; font-weight: 500; letter-spacing: -.01em; margin: 0 0 16px; }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.fact { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.fact b { display: block; font-size: 24px; letter-spacing: -.02em; color: var(--accent); }
+.fact span { font-size: 12.5px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin: 0 0 14px; }
+.tag { display: inline-block; font: 600 10.5px var(--ui); letter-spacing: .03em; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.tag.ok { background: var(--good-soft); color: var(--good); } .tag.dv { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+.tag.as { background: var(--warn-soft); color: var(--warn); } .tag.op { background: var(--accent-soft); color: var(--accent); }
+.troot { text-align: center; margin: 0 auto; max-width: 640px; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-soft); font-weight: 600; font-size: 14px; position: relative; }
+.troot::after { content: ""; position: absolute; left: 50%; bottom: -15px; height: 14px; border-left: 1.5px solid var(--line); }
+.branches { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1.5px solid var(--line); }
+.br { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.br h3 { margin: 0 0 6px; font-size: 14px; } .br h3 small { color: var(--muted); font-weight: 600; margin-right: 6px; }
+.rq { display: grid; grid-template-columns: 34px 1fr auto; gap: 6px; align-items: start; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.4; }
+.rq .rid { font: 600 11px var(--mono); color: var(--muted); padding-top: 2px; }
+.rq .src { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.fl { font: 600 12px var(--ui); border: 1px solid transparent; background: none; color: var(--muted); border-radius: 6px; padding: 1px 6px; cursor: pointer; opacity: .55; }
+.fl:hover { opacity: 1; border-color: var(--line); }
+.fl.on { opacity: 1; color: var(--bad); border-color: var(--bad); background: var(--bad-soft); }
+.flagged { box-shadow: inset 3px 0 0 var(--bad); padding-left: 8px !important; }
+.fnote { width: 100%; grid-column: 1 / -1; font: 13px var(--ui) !important; padding: 6px 9px !important; margin-top: 2px; }
+.arch svg { display: block; width: 100%; height: auto; font: 12px var(--ui); }
+.arch svg text { fill: var(--ink); } .arch svg text.m { fill: var(--muted); font-size: 11px; }
+.arch svg .box { fill: var(--card); stroke: var(--muted); stroke-width: 1.2; }
+.arch svg .acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.3; }
+.arch svg .ok { fill: var(--good-soft); stroke: var(--good); stroke-width: 1.3; }
+.arch svg .ln { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+.archnote { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+.road { display: grid; grid-template-columns: 104px repeat(var(--n), minmax(0,1fr)); gap: 5px 4px; align-items: stretch; font-size: 12px; }
+.road .ln-name { font-weight: 600; color: var(--muted); font-size: 11.5px; align-self: center; }
+.road .mh { text-align: center; font-weight: 700; font-size: 12px; padding: 4px 0; border-radius: 6px; background: var(--soft); }
+.road .mh small { display: block; font-weight: 400; color: var(--muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
+.road .mh.first { background: var(--accent-soft); color: var(--accent); }
+.road .bar2 { border-radius: 6px; padding: 5px 8px; font-size: 11.5px; line-height: 1.3; min-width: 0; }
+.road .bar2.acc { background: var(--accent-soft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.road .bar2.warn { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+.road .bar2.good { background: var(--good-soft); border: 1px solid color-mix(in srgb, var(--good) 40%, transparent); }
+.mss { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+.ms { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); min-width: 0; }
+.ms.first { border-color: var(--accent); }
+.ms h3 { margin: 0; font-size: 14px; display: flex; gap: 8px; align-items: baseline; } .ms h3 .mid { font: 700 12px var(--mono); color: var(--accent); }
+.ms h3 .fl { margin-left: auto; }
+.ms h4 { margin: 8px 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ms ul { margin: 0; padding-left: 17px; font-size: 12.5px; line-height: 1.45; }
+.ms ul.done li::marker { content: "✓  "; color: var(--good); }
+.lst .li { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; align-items: start; }
+.lst .li:first-child { border-top: none; }
+.lst .rid { font: 600 11px var(--mono); color: var(--muted); padding-top: 3px; }
+.lst .mit { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; } .lst .mit b { color: var(--good); font-weight: 600; }
+@media (max-width: 860px) { .branches, .mss { grid-template-columns: 1fr; } .facts { grid-template-columns: repeat(2, 1fr); } .road { overflow-x: auto; } }
+
+/* ---- after Send: live status from Claude ---- */
+.think { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 20; width: min(560px, 92vw);
+  background: var(--card); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.22); padding: 14px 16px 12px; animation: xin .3s ease; }
+.think .th { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 15px; }
+.think .th .el { margin-left: auto; font: 500 12px var(--ui); color: var(--muted); }
+.think .th .x { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 15px; padding: 0 2px; }
+.think ol { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13.5px; }
+.think li { display: flex; gap: 9px; align-items: center; padding: 3px 0; color: var(--muted); }
+.think li.cur { color: var(--ink); }
+.think li .ic { flex: none; width: 16px; text-align: center; color: var(--good); }
+.think .dotsx::after { content: ""; animation: dd 1.4s steps(4) infinite; }
+@keyframes dd { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.think .go { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13.5px; }
+.think .go a { text-decoration: none; }
+.think.ready { border-color: var(--good); }
+.think .ok { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--good); color: var(--card); font-size: 12px; }
+.thinking-dim main { opacity: .55; transition: opacity .3s; }
+@media (prefers-reduced-motion: reduce) { .think .dotsx::after { animation: none; content: "…"; } }
+  .fig table.rt { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .fig table.rt th, .fig table.rt td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .fig table.rt th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .fig table.rt td:first-child { font-weight: 600; }
+  .fig table.rt td.no { color: var(--warn); }
+  /* design sketches (o.mock) */
+  .mock { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 8px; margin: 0 0 10px; font: 10.5px/1.4 var(--ui); color: var(--text); min-height: 170px; overflow: hidden; }
+  .mock b { font-weight: 650; }
+  .mk-top { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .mk-tab { padding: 1px 7px; border-radius: 999px; color: var(--muted); }
+  .mk-tab.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .mk-sp { flex: 1; }
+  .mk-badge { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 9.5px; font-weight: 600; }
+  .mk-vt { display: flex; gap: 8px; color: var(--muted); margin-bottom: 6px; font-size: 9.5px; }
+  .mk-vt .on { color: var(--text); font-weight: 600; border-bottom: 2px solid var(--accent); }
+  .mk-card { border: 1px solid var(--line); border-radius: 5px; background: var(--card); padding: 3px 5px; margin: 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mk-card.live { border-color: var(--accent); white-space: normal; }
+  .mk-id { font: 600 9.5px var(--mono); }
+  .mk-id.bug { color: var(--bad); } .mk-id.feat { color: var(--accent); } .mk-id.task { color: var(--muted); }
+  .mk-st { font-size: 9px; border-radius: 999px; padding: 0 5px; background: var(--soft); color: var(--muted); }
+  .mk-st.doing { background: var(--accent-soft); color: var(--accent); }
+  .mk-st.review { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+  .mk-cols { display: grid; gap: 4px; } .mk-cols.c5 { grid-template-columns: repeat(5, minmax(0,1fr)); } .mk-cols.c2 { grid-template-columns: 1fr 1fr; margin: 4px 0; }
+  .mk-cols.c5 .mk-card { font-size: 9.5px; white-space: normal; }
+  .mk-h { font-size: 9.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+  .mk-ms { border-left: 2px solid var(--accent); padding: 2px 0 2px 6px; margin-bottom: 6px; } .mk-ms.dim { opacity: .55; border-color: var(--line); }
+  .mk-mh { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; }
+  .mk-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--soft); overflow: hidden; } .mk-bar i { display: block; height: 100%; background: var(--good); }
+  .mk-grid { display: grid; grid-template-columns: 22px repeat(4, minmax(0,1fr)); gap: 4px; align-items: start; }
+  .mk-grid .mk-card { font-size: 9px; }
+  .mk-n { display: inline-block; font-style: normal; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; }
+  .mk-split { display: grid; grid-template-columns: 1fr 1.6fr; gap: 6px; } .mk-split.r { grid-template-columns: 1.3fr 1fr; }
+  .mk-faded { opacity: .55; }
+  .mk-drawer, .mk-full, .mk-exp, .mk-feed { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 6px; }
+  .mk-exp { border-color: var(--accent); margin-bottom: 4px; }
+  .mk-kv { margin: 4px 0; color: var(--text); } .mk-kv i { color: var(--muted); font-style: normal; margin-right: 3px; }
+  .mk-diff { font: 9.5px/1.4 var(--mono); background: var(--soft); border-radius: 4px; padding: 3px 5px; margin-bottom: 5px; }
+  .mk-btn { display: inline-block; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; margin-right: 4px; font-size: 9.5px; } .mk-btn.p { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mk-back { color: var(--accent); font-size: 9.5px; }
+  .mk-claude { display: flex; align-items: center; gap: 5px; background: var(--accent-soft); border-radius: 6px; padding: 4px 6px; margin-bottom: 6px; }
+  .mk-claude u { color: var(--accent); }
+  .mk-pulse { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .mk-feed { line-height: 1.6; } .mk-feed i { color: var(--muted); }
+  .mk-tr { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); padding: 3px 0; }
+  .mk-tr > span:first-child { font: 600 9.5px var(--mono); }
+  /* drag-rank */
+  .rank li { cursor: grab; user-select: none; touch-action: none; transition: box-shadow .12s, border-color .12s; }
+  .rank li:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .rank li.dragging { cursor: grabbing; border-color: var(--accent); box-shadow: 0 6px 18px rgba(0,0,0,.25); position: relative; z-index: 2; }
+  .rank.sorting li:not(.dragging) { transition: transform .12s; }
+  .rank .grip { color: var(--muted); font-size: 13px; letter-spacing: -3px; padding-right: 3px; }
+  /* BUG-036: Send waits for a next step */
+  #send.off { opacity: .45; cursor: not-allowed; }
+  .next.nudge { animation: nudge 1.4s ease-out; border-radius: 12px; }
+  @keyframes nudge { 0%, 60% { box-shadow: 0 0 0 3px var(--accent, #7c8cff); } 100% { box-shadow: 0 0 0 0 transparent; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div class="bar"><span class="st" id="st"></span><button class="btn" id="copy">Copy instead</button><button class="btn primary" id="send">Send to Claude</button><span id="msg"></span></div>
+
+<script>
+/* ---- ROUND DATA: Claude writes this part each round ---- */
+/*__ROUND__*/
+
+/* ---- generic round renderer ---- */
+(() => {
+  const KEY = "round-" + ROUND.id;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch {} S = S || { pb: {}, pbfix: {}, a: {}, chips: {}, next: "" };
+  S.flag = S.flag || {}; S.fnote = S.fnote || {}; S.rank = S.rank || {}; S.pairs = S.pairs || {}; S.explain = S.explain || {}; S.xpending = S.xpending || {};
+
+
+  if (ROUND.carryFrom) { try { const prev = JSON.parse(localStorage.getItem("round-" + ROUND.carryFrom)) || {};
+    ROUND.questions.forEach(q => { if (!S.explain[q.id] && prev.explain && prev.explain[q.id]) S.explain[q.id] = prev.explain[q.id]; }); } catch {} }
+  /* ---- "Explain more": Claude writes the detail, the page shows it in place ---- */
+  function xpHtml(q) {
+    const parts = S.explain[q.id] || [], p = S.xpending[q.id];
+    return (parts.length ? `<div class="xp">${parts.map((h, n) => `<div class="xpart">${n ? `<div class="xlvl">Even more detail</div>` : ""}${h}</div>`).join("")}</div>` : "")
+      + (p ? `<div class="xwait"><span class="spin"></span>Claude is writing a deeper explanation… <span class="xt" data-since="${p.since}"></span></div>` : "")
+      + (p && p.err ? `<div class="xerr">${esc(p.err)}</div>` : "");
+  }
+  const xRefresh = qid => { const q = ROUND.questions.find(x => x.id === qid), el = document.getElementById("xp-" + qid); if (q && el) el.innerHTML = xpHtml(q);
+    const b = document.querySelector(`[data-x="${qid}"]`); if (b) { b.textContent = S.explain[qid] ? "Explain even more" : "Explain more"; b.disabled = !!S.xpending[qid]; } };
+  async function askExplain(qid) {
+    if (!live) { S.xpending[qid] = { since: Date.now(), err: "“Explain more” needs the Project Orchestrator server. Open this page from the link Claude gave you." }; xRefresh(qid); delete S.xpending[qid]; return; }
+    const q = ROUND.questions.find(x => x.id === qid);
+    try {
+      const r = await fetch("/__explain", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ board: ROUND.id, qid, question: q.title, level: (S.explain[qid] || []).length + 1, state: S }) });
+      const j = await r.json(); if (!j.ok) throw new Error("server said no");
+      S.xpending[qid] = { id: j.id, since: Date.now() }; save(); xRefresh(qid);
+    } catch (err) { S.xpending[qid] = { since: Date.now(), err: "Couldn't reach Claude: " + err.message }; xRefresh(qid); delete S.xpending[qid]; }
+  }
+  setInterval(async () => {
+    for (const [qid, p] of Object.entries(S.xpending)) {
+      if (!p.id) continue;
+      try {
+        const j = await (await fetch("/__explain?id=" + encodeURIComponent(p.id))).json();
+        if (j.ready) { (S.explain[qid] = S.explain[qid] || []).push(j.html); delete S.xpending[qid]; save(); xRefresh(qid); }
+      } catch {}
+    }
+    document.querySelectorAll(".xt").forEach(el => { const s = Math.round((Date.now() - +el.dataset.since) / 1000); el.textContent = `(${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")})`; });
+  }, 2000);
+  const rankOf = q => S.rank[q.id] || q.options;
+  /* BUG-033: the "What next?" buttons always come in one order, whatever order the data lists them in:
+     staying or going back on the left, moving forward on the right. Unknown keys sit in the middle, as written. */
+  const NEXT_ORDER = ["ask", "revisit", "change", "revise", "back", "explore", "next", "plan", "approve"];
+  const nextRank = k => { const n = NEXT_ORDER.indexOf(k); return n < 0 ? 5.5 : n; };
+  const NEXT = [...(ROUND.nextOptions || [["ask", "Keep asking", "Another round of questions, based on these answers."],
+                                          ["plan", "I'm ready: draft the plan", "Move on to requirements and a plan with what you know."]])]
+    .sort((a, b) => nextRank(a[0]) - nextRank(b[0]));
+  /* BUG-025: "Keep asking" is the default, shown selected; only picking the plan option plans anything */
+  const DEF_NEXT = (NEXT.find(([k]) => k === "ask") || [])[0] || "";
+  if (!S.next) S.next = DEF_NEXT;
+  const save = () => { localStorage.setItem(KEY, JSON.stringify(S)); summary(); };
+  /* BUG-023: a plan page (after a discovery round's Propose the plan) carries ROUND.thePlan = { title?, lines: [...] }:
+     exactly what Approve the plan writes. For a one-piece feature, the item planned with its checklist; for a big
+     feature (D-127), a parent item in its area with its tasks under it. No milestones and no file diff (D-125). */
+  const IA = ROUND.thePlan || ROUND.ifAccept || null;
+  function ifAcceptHtml() {
+    if (!IA) return "";
+    const pk = (NEXT.find(([k]) => k === "approve" || k === "plan") || [])[1] || "approving it";
+    const TK = IA.tickets || [];
+    if (!TK.length) return `<div class="ifacc"><div class="ifh">${esc(IA.title || `The plan · what ${pk} writes`)}</div>${(IA.lines || []).length ? `<ul>${IA.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>`;
+    /* FEAT-017: the tickets, as a tree (a parent with its tasks) and as a board (where they land: their areas) */
+    return `<div class="ifacc"><div class="ifh">${esc(IA.title || `The plan · what ${pk} writes`)}</div>
+      ${(IA.lines || []).length ? `<ul>${IA.lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}
+      <div class="ptk"><div class="tkh">The tickets</div>${ticketTree(TK)}<div class="tkh">Where they land</div>${ticketBoard(TK)}</div></div>`;
+  }
+  /* FEAT-017: ROUND.thePlan may also carry
+       decisions: [{ text, ref }]          the design decisions (ref: "D-107", or where it was said: "chat 08:24")
+       example:   { title?, html }         one final example: a drawn sketch (.mk-* classes) or an <svg> flow diagram
+       tickets:   [{ id, title, kind, area?, new?, head?, under?, checklist?: [...] }]
+     A parent (a big feature, D-127) has head: true; its tasks have under: <its id>. It holds the "Done when" and closes
+     when its last task is verified. */
+  const kindOf = t => t.kind || (/^BUG/.test(t.id) ? "bug" : /^FEAT/.test(t.id) ? "feat" : "task");
+  let TKL = [];   /* the tickets being drawn: a parent counts its tasks, a task leaves out its parent's area */
+  const TKN = id => TKL.filter(t => t.under === id).length, TKA = id => (TKL.find(t => t.id === id) || {}).area;
+  const tkRow = (t, sub) => `<div class="tkr ${sub ? "sub" : ""}"><span class="tid ${kindOf(t)}">${esc(t.id)}</span><span>${esc(t.title)}</span>
+    ${t.new ? `<span class="new">new</span>` : ""}${t.head ? `<span class="tag">parent · ${TKN(t.id)} task${TKN(t.id) === 1 ? "" : "s"}</span>` : ""}${t.area && !(sub && t.area === TKA(t.under)) ? `<span class="tag">${esc(t.area)}</span>` : ""}</div>
+    ${(t.checklist || []).length ? `<ul class="tkc">${t.checklist.map(c => `<li>☐ ${esc(c)}</li>`).join("")}</ul>` : ""}`;
+  function ticketTree(TK) {
+    TKL = TK;
+    const subs = id => TK.filter(t => t.under === id);
+    return TK.filter(t => !t.under || !TK.some(h => h.id === t.under)).map(t => tkRow(t, false) + subs(t.id).map(c => tkRow(c, true)).join("")).join("");
+  }
+  function ticketBoard(TK) {   /* D-125: each area, with a parent's tasks under it (a task without an area takes its parent's) */
+    TKL = TK;
+    const areaOf = t => t.area || TKA(t.under) || "", top = TK.filter(t => !t.under || !TK.some(h => h.id === t.under));
+    const ar = [...new Set(top.map(areaOf))];
+    const chip = t => `<div class="mk-card"><span class="mk-id ${kindOf(t)}">${esc(t.id)}</span> ${esc(t.title)}</div>`;
+    const sub = t => `<div class="mk-card" style="margin-left:12px"><span class="mk-id ${kindOf(t)}">${esc(t.id)}</span> ${esc(t.title)}</div>`;
+    const grp = (h, items) => { const n = items.reduce((k, t) => k + (t.head ? TKN(t.id) : 1), 0);
+      return `<div class="grp hit"><div class="gh">${esc(h)}<small>+${n} here</small></div>${items.map(t => chip(t) + TK.filter(c => c.under === t.id).map(sub).join("")).join("")}</div>`; };
+    return `<div class="pbd">${ar.map(a => grp(a ? "Area " + a : "No area", top.filter(t => areaOf(t) === a))).join("")}</div>`;
+  }
+  /* FEAT-017: each D-NNN in a ref opens that decision under the line (read through the Tracker's server) */
+  const DOPEN = {};
+  const refHtml = (ref, i) => esc(ref).replace(/D-\d+/g, d => `<button class="dref" data-dref="${d}" data-di="${i}" title="Show this decision">${d}</button>`);
+  async function showDecision(id, i) {
+    if (DOPEN[i] && DOPEN[i].startsWith(id + ":")) { delete DOPEN[i]; render(); return; }
+    let text = "";
+    try { const r = await fetch("/__fs/read?path=" + encodeURIComponent("decisions/" + id + ".md")); if (r.ok) text = (await r.json()).text || ""; } catch {}
+    if (!text) { DOPEN[i] = id + ": open the Tracker's Decisions tab to read it (this page isn't served by the Tracker)."; render(); return; }
+    const f = k => ((text.match(new RegExp("^" + k + ":\\s*(.*)$", "m")) || [])[1] || "").trim();
+    const sec = h => ((text.split(new RegExp("^## " + h + "\\s*$", "m"))[1] || "").split(/^## /m)[0] || "").trim();
+    DOPEN[i] = `${id}: ${f("title")}${f("status") ? ` · ${f("status")}` : ""}${sec("Why") ? "\n\n" + sec("Why") : ""}`;
+    render();
+  }
+  function overviewHtml() {   /* FEAT-017: decisions, then the result, above the plan */
+    if (!IA || !(IA.decisions || IA.example)) return "";
+    const D = IA.decisions || [], X = IA.example;
+    return `${D.length ? `<div class="card"><h2>Design decisions</h2><p class="why">What was decided across the rounds, and where.</p>
+        <ul class="pdec">${D.map((d, i) => `<li><span>${esc(d.text)}</span>${d.ref ? `<span class="ref">${refHtml(d.ref, i)}</span>` : ""}${DOPEN[i] ? `<div class="dbox">${esc(DOPEN[i])}</div>` : ""}</li>`).join("")}</ul></div>` : ""}
+      ${X ? `<div class="card"><h2>${esc(X.title || "The result")}</h2><div class="pres">${X.html || ""}</div></div>` : ""}`;
+  }
+  document.title = `${ROUND.project} · ${ROUND.label}`;
+
+
+  const PL = {};
+  function flagBtn(k, label) { PL[k] = label; return `<button class="fl ${S.flag[k] ? "on" : ""}" data-fl="${k}" title="Flag this for a change">✎${S.flag[k] ? " flagged" : ""}</button>`; }
+  function flagNote(k) { return S.flag[k] ? `<input type="text" class="fnote" data-fn="${k}" placeholder="What should change?" value="${esc(S.fnote[k] || "")}">` : ""; }
+  const TAGS = { ok: "confirmed", dv: "follows from scope", as: "assumption", op: "open decision" };
+  function planHtml() {
+    const P = ROUND.plan; if (!P) return "";
+    const qn = id => ROUND.questions.findIndex(q => q.id === id) + 1;
+    const PCS = P.pieces || P.milestones || [], n = PCS.length;   /* D-125: the big pieces (old pages: milestones) */
+    return `
+      <div class="sech">1 · Vision</div>
+      <div class="card"><p class="vision">${esc(P.vision)}</p>
+        <div class="facts">${P.facts.map(([b, s]) => `<div class="fact"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("")}</div></div>
+
+      <div class="sech">2 · Requirements</div>
+      <div class="card">
+        <div class="legend">${Object.entries(TAGS).map(([k, v]) => `<span><span class="tag ${k}">${v}</span></span>`).join("")}<span>✎ flags anything you'd change</span></div>
+        <div class="troot">${esc(P.root || "")}</div>
+        <div class="branches">${P.tree.map(br => `<div class="br"><h3><small>${br.id}</small>${esc(br.title)}</h3>
+          ${br.items.map(([id, t, st, src]) => `<div class="rq ${S.flag[id] ? "flagged" : ""}"><span class="rid">${id}</span>
+            <span>${esc(t)}<span class="src"><span class="tag ${st}">${TAGS[st]}</span> ${st === "op" ? `see decision ${esc(src.replace("Q", ""))} below` : esc(src)}</span></span>
+            ${flagBtn(id, id + " " + t)}${flagNote(id)}</div>`).join("")}</div>`).join("")}</div></div>
+
+      <div class="sech">3 · How it fits together</div>
+      <div class="card arch">${P.arch}<p class="archnote">${esc(P.archNote)}</p></div>
+
+      <div class="sech">4 · The big pieces of work (each becomes a parent item in its area, with its tasks under it)</div>
+      <div class="card">
+        <div class="road" style="--n:${n}"><span class="ln-name">Piece</span>${PCS.map((m, i) => `<div class="mh ${i === 0 ? "first" : ""}">${m.id}<small>${esc(m.proto)}</small></div>`).join("")}
+          ${P.lanes.map(l => `<span class="ln-name">${esc(l.name)}</span>` + (() => { let cells = "", c = 0;
+            l.items.forEach(([f, t, label, cls]) => { if (f > c) cells += `<span style="grid-column:span ${f - c}"></span>`; cells += `<div class="bar2 ${cls}" style="grid-column:span ${t - f + 1}">${esc(label)}</div>`; c = t + 1; });
+            if (c < n) cells += `<span style="grid-column:span ${n - c}"></span>`; return cells; })()).join("")}
+        </div>
+        <div class="mss">${PCS.map((m, i) => `<div class="ms ${i === 0 ? "first" : ""} ${S.flag[m.id] ? "flagged" : ""}"><h3><span class="mid">${m.id}</span>${esc(m.name)}${m.area ? ` <small>· area ${esc(m.area)}</small>` : ""}${flagBtn(m.id, m.id + " " + m.name)}</h3>
+          <h4>${esc(P.msLabel || "Its tasks")}</h4><ul>${(m.tasks || m.engine || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+          <h4>Done when</h4><ul class="done">${m.done.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${flagNote(m.id)}</div>`).join("")}</div>
+      </div>
+
+      <div class="sech">5 · Defaults I'll use unless you object</div>
+      <div class="card lst">${P.defaults.map(([id, t]) => `<div class="li ${S.flag[id] ? "flagged" : ""}"><span class="rid">${id}</span><span>${esc(t)}</span>${flagBtn(id, id + " " + t)}${flagNote(id)}</div>`).join("")}</div>
+
+      <div class="sech">6 · Risks</div>
+      <div class="card lst">${P.risks.map(([id, t, m]) => `<div class="li ${S.flag[id] ? "flagged" : ""}"><span class="rid">${id}</span><span>${esc(t)}<span class="mit"><b>Mitigation:</b> ${esc(m)}</span></span>${flagBtn(id, id + " " + t)}${flagNote(id)}</div>`).join("")}</div>
+
+      <div class="sech">7 · Open decisions (the plan uses my pick until you choose)</div>`;
+  }
+  function timelineHtml() {
+    const T = ROUND.timeline; if (!T) return "";
+    const ci = T.stages.findIndex(st => st.rounds.some(r => r.id === ROUND.id)); if (ci < 0) return "";
+    const all = T.stages.flatMap(st => st.rounds), total = all.length, pos = all.findIndex(r => r.id === ROUND.id) + 1, nw = T.newest;   // BUG-031: this page's own number, of all rounds
+    const cols = T.stages.map(st => st.rounds.length ? `${Math.max(st.rounds.length, 2)}fr` : "minmax(150px,1.6fr)").join(" ");
+    return `<nav class="tl" aria-label="Planning timeline"><div class="tlh"><span><b>Round ${pos}${pos < total ? ` of ${total}` : ""}</b> · stage ${ci + 1} of ${T.stages.length}: <b>${esc(T.stages[ci].name)}</b></span><span>${T.stages.map((st, i) => `${esc(st.name)} ${st.rounds.length}`).join(" · ")}</span></div>
+      <div class="stages" style="--cols:${cols}">${T.stages.map((st, i) => `<div class="stg ${i === ci ? "cur" : i > ci && !st.rounds.length ? "fut" : ""}">
+        <div class="sn">${i + 1} · ${esc(st.name)}<span>${st.rounds.length ? st.rounds.length + (st.rounds.length === 1 ? " round" : " rounds") : esc(st.note)}</span></div>
+        <div class="dots">${st.rounds.length ? st.rounds.map((r, j) => { const now = r.id === ROUND.id;
+          return `<a class="dot ${now ? "now" : ""} ${r.skipped ? "skip" : ""}" ${now ? "" : `href="${esc(r.page)}"`} aria-label="${esc(st.name)} round ${j + 1}: ${esc(r.topic)}"><span class="tip">${j + 1} · ${esc(r.topic)}${now ? " (this round)" : r.skipped ? " (partly skipped, re-asked)" : r.newer ? " (newer)" : ""}</span></a>`; }).join("") : `<span class="none">${i > ci ? "not started" : ""}</span>`}</div></div>`).join("")}</div>
+      ${nw ? `<div class="tlnew">This is round ${pos}. There's a newer round: <a href="${esc(nw.page)}">${esc(nw.id)} · ${esc(nw.topic)} →</a></div>` : ""}</nav>`;
+  }
+  /* BUG-031: served pages ask which rounds of the item exist now, so an older round links to newer ones */
+  const shortTopic = l => l.split(": ").slice(1).join(": ") || l;
+  function newerRounds() {
+    const T = ROUND.timeline, item = (String(ROUND.id).match(/^([A-Z]+-\d+)-(?:discover|plan)/) || [])[1];
+    if (!T || !item || !/^https?:$/.test(location.protocol) || !T.stages.some(st => st.rounds.some(r => r.id === ROUND.id))) return;
+    fetch("/__rounds?item=" + encodeURIComponent(item)).then(r => r.ok ? r.json() : null).then(j => {
+      const list = (j && j.rounds) || [], known = new Set(T.stages.flatMap(st => st.rounds.map(r => r.id)));
+      if (!list.some(r => r.id === ROUND.id)) return;
+      list.forEach(r => { if (known.has(r.id)) return;
+        let st = T.stages.find(s => s.name === r.stage);
+        if (!st) { st = { name: r.stage, note: "", rounds: [] }; const b = T.stages.findIndex(s => s.name === "Build"); T.stages.splice(b < 0 ? T.stages.length : b, 0, st); }
+        st.rounds.push({ id: r.id, page: r.page, topic: shortTopic(r.label || r.id), newer: true }); });
+      const last = list[list.length - 1];
+      if (last.id !== ROUND.id) T.newest = { id: last.id, page: last.page, topic: shortTopic(last.label || last.id) };
+      const nav = $("nav.tl"); if (nav) nav.outerHTML = timelineHtml();
+    }).catch(() => {});
+  }
+  function render() {
+    const P = ROUND.playback;
+    $("#app").innerHTML = `${timelineHtml()}
+      <h1>${esc(ROUND.project)}</h1><div class="round">${esc(ROUND.label)}</div>
+      <div class="sticky"><h2>${esc(P.title)}</h2>
+        ${P.items.map((t, i) => { const v = S.pb[i]; return `<div class="pb ${v === "y" ? "yes" : v === "n" ? "no" : ""}">
+          <div class="t">${esc(t)}${v === "n" ? `<input class="pbfix" data-fix="${i}" placeholder="What's actually true?" value="${esc(S.pbfix[i] || "")}">` : ""}</div>
+          <div class="pbb"><button class="mini y ${v === "y" ? "on" : ""}" data-pb="${i}" data-v="y">✓ right</button><button class="mini n ${v === "n" ? "on" : ""}" data-pb="${i}" data-v="n">✕ wrong</button></div></div>`; }).join("")}
+      </div>
+      ${planHtml()}
+      ${overviewHtml()}
+      ${ROUND.questions.map((q, i) => `<div class="card" id="card-${q.id}"><h2><span class="num">${i + 1}</span>${esc(q.title)}
+          <button class="xbtn" data-x="${q.id}" ${S.xpending[q.id] ? "disabled" : ""} title="Claude adds a deeper explanation here, with visuals where they help">${S.explain[q.id] ? "Explain even more" : "Explain more"}</button></h2>
+        <p class="why"><b>Why I'm asking:</b> ${esc(q.why)}</p>${q.figure ? `<div class="fig">${q.figure}</div>` : ""}
+        <div class="xslot" id="xp-${q.id}">${xpHtml(q)}</div>
+        ${q.type === "options" ? `<div class="dopts" style="grid-template-columns:repeat(${q.options.length},minmax(0,1fr))">${q.options.map(o => {
+            const on = (S.chips[q.id] || [])[0] === o.key;
+            return `<div class="dopt ${on ? "sel" : ""}"><div class="dh"><b>${o.key === o.title ? esc(o.title) : esc(o.key) + " · " + esc(o.title)}</b>${o.rec ? `<span class="rec">Claude's pick</span>` : ""}</div>
+              ${o.mock ? `<div class="mock">${o.mock}</div>` : ""}${o.code ? `<pre>${esc(o.code)}</pre>` : ""}<ul>${o.pros.map(p => `<li class="pro">${esc(p)}</li>`).join("")}${o.cons.map(c => `<li class="con">${esc(c)}</li>`).join("")}</ul>
+              <button class="chip ${on ? "sel" : ""}" data-q="${q.id}" data-v="${esc(o.key)}">${on ? "✓ chosen" : "Choose " + esc(o.key)}</button></div>`; }).join("")}</div>
+          ${q.note ? `<p class="dnote">${esc(q.note)}</p>` : ""}
+          <input type="text" data-a="${q.id}" placeholder="A mix, a change, or a reason (optional)…" value="${esc(S.a[q.id] || "")}">`
+        : q.type === "rank" ? `<ol class="rank">${rankOf(q).map((o, j, a) => `<li data-rq="${q.id}" data-j="${j}" title="Drag to reorder"><span class="grip">⋮⋮</span><span class="rk">${j + 1}</span><span class="rl">${esc(o)}</span>
+            <button class="mini" data-rk="${q.id}" data-j="${j}" data-d="-1" ${j === 0 ? "disabled" : ""}>↑</button><button class="mini" data-rk="${q.id}" data-j="${j}" data-d="1" ${j === a.length - 1 ? "disabled" : ""}>↓</button></li>`).join("")}</ol>
+          <input type="text" data-a="${q.id}" placeholder="A note on the order (optional)…" value="${esc(S.a[q.id] || "")}">`
+        : q.type === "pairs" ? q.pairs.map((p, j) => { const v = (S.pairs[q.id] || {})[j]; return `<div class="pair">
+            <button class="side ${v === "a" ? "sel" : ""}" data-pr="${q.id}" data-j="${j}" data-v="a">${esc(p[0])}</button><span class="vs">or</span>
+            <button class="side ${v === "b" ? "sel" : ""}" data-pr="${q.id}" data-j="${j}" data-v="b">${esc(p[1])}</button>
+            <button class="mini dep ${v === "dep" ? "on y" : ""}" data-pr="${q.id}" data-j="${j}" data-v="dep">it depends</button></div>`; }).join("")
+          + `<input type="text" data-a="${q.id}" placeholder="Anything to explain? (especially for “it depends”)" value="${esc(S.a[q.id] || "")}">`
+        : q.type === "chips" ? `<div class="chips">${q.options.map(o => `<button class="chip ${(S.chips[q.id] || []).includes(o) ? "sel" : ""}" data-q="${q.id}" data-v="${esc(o)}"${q.multi ? " data-multi" : ""}>${esc(o)}</button>`).join("")}</div>
+          ${q.other ? `<input type="text" data-a="${q.id}" placeholder="Other, or a note…" value="${esc(S.a[q.id] || "")}">` : ""}`
+          : `<textarea class="${q.mono ? "mono" : ""}" data-a="${q.id}" placeholder="${esc(q.placeholder || "")}">${esc(S.a[q.id] || "")}</textarea>`}</div>`).join("")}
+      <div class="card"><h2>${esc(ROUND.missed)}</h2><textarea data-a="missed" placeholder="Optional">${esc(S.a.missed || "")}</textarea></div>
+      <div class="card"><h2>What next?</h2><p class="why">${esc(ROUND.nextWhy || (IA ? "Approving writes exactly what's shown below, and nothing else." : "I'll tell you when I think I understand enough to plan, but you decide when that happens."))}</p>
+        ${typeof P.confidence === "number" ? `<div class="conf nx">How well I understand the project: <span class="meter"><i style="width:${P.confidence}%"></i></span>${P.confidence < 50 ? "not enough to plan yet" : P.confidence < 80 ? "getting there" : "I think I could suggest a plan"}${P.gaps ? `<br>${esc(P.gaps)}` : ""}</div>` : ""}
+        ${ifAcceptHtml()}
+        <div class="next" style="grid-template-columns:repeat(${NEXT.length},1fr)">${NEXT.map(([k, t, s]) =>
+          `<button class="opt ${S.next === k ? "sel" : ""}" data-next="${k}"><b>${esc(t)}</b><small>${esc(s)}</small></button>`).join("")}
+        </div></div>
+      <details><summary>Preview what gets sent</summary><pre id="pv"></pre></details>`;
+    summary();
+  }
+
+  document.addEventListener("click", e => {
+    const t = e.target.closest("button"); if (!t) return;
+    const d = t.dataset;
+    if (d.dref) { showDecision(d.dref, d.di); return; }
+    if (d.x) { askExplain(d.x); return; }
+    if (d.fl) { S.flag[d.fl] = !S.flag[d.fl]; save(); render(); if (S.flag[d.fl]) { const f = document.querySelector(`[data-fn="${d.fl}"]`); f && f.focus(); } return; }
+    if (d.pb !== undefined) { S.pb[d.pb] = S.pb[d.pb] === d.v ? "" : d.v; }
+    else if (d.q) { const c = S.chips[d.q] || []; S.chips[d.q] = "multi" in d ? (c.includes(d.v) ? c.filter(x => x !== d.v) : [...c, d.v]) : [d.v]; }
+    else if (d.next) { S.next = d.next; S.picked = true; }   /* BUG-025: a choice stays chosen; pick the other one to change it */
+    else if (d.rk) {
+      const q = ROUND.questions.find(x => x.id === d.rk), a = [...rankOf(q)], j = +d.j, k = j + +d.d;
+      [a[j], a[k]] = [a[k], a[j]]; S.rank[d.rk] = a;
+    }
+    else if (d.pr) { const p = S.pairs[d.pr] = S.pairs[d.pr] || {}; p[d.j] = p[d.j] === d.v ? "" : d.v; }
+    else return;
+    save(); render();
+  });
+  document.addEventListener("input", e => {
+    const d = e.target.dataset;
+    if (d.a) S.a[d.a] = e.target.value; else if (d.fn) S.fnote[d.fn] = e.target.value; else if (d.fix) S.pbfix[d.fix] = e.target.value; else return;
+    save();
+  });
+
+  function text() {
+    const P = ROUND.playback, T = k => (S.a[k] || "").trim();
+    const L = [`${ROUND.project}: ${ROUND.label}`, "", "## Playback check"];
+    P.items.forEach((t, i) => L.push(`- ${S.pb[i] === "y" ? "RIGHT" : S.pb[i] === "n" ? "WRONG" : "not checked"}: ${t}${S.pb[i] === "n" && (S.pbfix[i] || "").trim() ? `\n    actually: ${S.pbfix[i].trim()}` : ""}`));
+    L.push("", ROUND.plan ? "## Open decisions" : "## Answers");
+    ROUND.questions.forEach((q, i) => {
+      if (q.type === "options") {
+        const k = (S.chips[q.id] || [])[0], o = q.options.find(x => x.key === k), rec = q.options.find(x => x.rec);
+        L.push(`${i + 1}. ${q.title}`, `   ${o ? `${o.key} · ${o.title}${o.rec ? " (Claude's pick)" : ""}` : "(no choice)"}${rec && !o ? `. Claude recommended ${rec.key} · ${rec.title}` : ""}`);
+        if (T(q.id)) L.push(`   note: ${T(q.id)}`);
+        L.push(""); return;
+      }
+      if (q.type === "rank") {
+        L.push(`${i + 1}. ${q.title}`, S.rank[q.id] ? "" : "   (not reordered: Claude's suggested order stands)");
+        rankOf(q).forEach((o, j) => L.push(`   ${j + 1}. ${o}`));
+        if (T(q.id)) L.push(`   note: ${T(q.id)}`);
+        L.push(""); return;
+      }
+      if (q.type === "pairs") {
+        L.push(`${i + 1}. ${q.title}`);
+        q.pairs.forEach((p, j) => { const v = (S.pairs[q.id] || {})[j]; L.push(`   - ${v === "a" ? p[0] : v === "b" ? p[1] : v === "dep" ? `IT DEPENDS (${p[0]} / ${p[1]})` : `(no answer) ${p[0]} vs ${p[1]}`}`); });
+        if (T(q.id)) L.push(`   note: ${T(q.id)}`);
+        L.push(""); return;
+      }
+      const v = q.type === "chips" ? [...(S.chips[q.id] || []), T(q.id)].filter(Boolean).join(", ") : T(q.id);
+      L.push(`${i + 1}. ${q.title}`, v ? (q.mono ? "```\n" + v + "\n```" : `   ${v}`) : "   (no answer)", "");
+    });
+    if (ROUND.plan) { const fl = Object.keys(S.flag).filter(k => S.flag[k]);
+      L.push("## Plan items flagged for change");
+      if (!fl.length) L.push("(none flagged; that is not the same as approved, see Next step)");
+      fl.forEach(k => L.push(`- ${PL[k] || k}${(S.fnote[k] || "").trim() ? `\n    change: ${S.fnote[k].trim()}` : ""}`));
+      L.push(""); }
+    if (T("missed")) L.push(`## You should also ask about`, T("missed"), "");
+    if (IA) { L.push("## The plan (as shown on the page)"); (IA.lines || []).forEach(l => L.push(`- ${l}`));
+      if ((IA.decisions || []).length) { L.push("", "### Design decisions"); IA.decisions.forEach(d => L.push(`- ${d.text}${d.ref ? ` (${d.ref})` : ""}`)); }
+      if ((IA.tickets || []).length) { L.push("", "### The tickets"); IA.tickets.forEach(t => { L.push(`- ${t.under ? "  " : ""}${t.id} ${t.title}${t.head ? " (parent)" : ""} → ${t.area || (IA.tickets.find(h => h.id === t.under) || {}).area || "no area"}${t.new ? " (new)" : ""}`);
+        (t.checklist || []).forEach(c => L.push(`${t.under ? "    " : "  "}- [ ] ${c}`)); }); }
+      L.push(""); }
+    const nx = NEXT.find(([k]) => k === S.next);
+    L.push(`## Next step: ${nx ? `${nx[1].toUpperCase()}: ${nx[2]}${S.next === DEF_NEXT && !S.picked ? " (the default: nothing else was picked)" : ""}` : "(not chosen; ask the user before doing anything big)"}`);
+    return L.join("\n");
+  }
+  const answered = () => ROUND.questions.filter(q => q.type === "options" ? (S.chips[q.id] || []).length || (S.a[q.id] || "").trim()
+    : q.type === "rank" ? S.rank[q.id] || (S.a[q.id] || "").trim()
+    : q.type === "pairs" ? Object.values(S.pairs[q.id] || {}).some(Boolean)
+    : q.type === "chips" ? (S.chips[q.id] || []).length || (S.a[q.id] || "").trim() : (S.a[q.id] || "").trim()).length;
+  function summary() {
+    const pv = $("#pv"); if (pv) pv.textContent = text();
+    $("#st").textContent = `${answered()} of ${ROUND.questions.length} ${ROUND.plan ? "decided · skipping keeps my pick" : "answered · skipping is fine"}`;
+    /* BUG-036: Send waits for a next step; without one Claude has nothing to do and the page would look stuck */
+    const sb = $("#send"), need = NEXT.length && !S.next;
+    if (sb && sb.textContent === "Send to Claude") { sb.classList.toggle("off", !!need); sb.title = need ? "Pick a next step first (under What next?)" : ""; }
+    if (!need) { const n = document.querySelector(".next.nudge"); n && n.classList.remove("nudge"); }
+  }
+
+  let live = false;
+  const msg = (t, cls) => { const m = $("#msg"); m.textContent = t; m.className = cls; };
+  if (location.protocol.startsWith("http")) {
+    const ping = () => fetch("/__ping", { cache: "no-store" }).then(r => r.json()).then(j => { live = !!j.waiting; $("#send").hidden = !live; })
+      .catch(() => { live = false; $("#send").hidden = true; }).finally(() => setTimeout(ping, live ? 15000 : 3000));
+    ping();
+  }
+  else $("#send").hidden = true;
+  $("#send").onclick = async () => {
+    const b = $("#send");
+    if (NEXT.length && !S.next) {   /* BUG-036 */
+      const n = document.querySelector(".next"); if (n) { n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); n.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      msg("Pick a next step first", "err"); return;
+    }
+    msg("", "ok"); b.disabled = true; b.textContent = "Sending…";
+    try {
+      const r = await fetch("/__feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ board: ROUND.id, text: text(), state: S }) });
+      if (!r.ok) throw new Error(r.status);
+      b.textContent = "Sent ✓"; msg("", "ok"); S.sentAt = Date.now(); save(); thClosed = false; thLast = null; watchThink();
+    } catch (err) { b.disabled = false; b.textContent = "Send to Claude"; $("#send").hidden = true; msg("Couldn't reach Claude. Use Copy and paste into the chat.", "err"); }
+  };
+  $("#copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(text()); msg("Copied. Paste it into the chat.", "ok"); }
+    catch { msg("Copy failed. Open 'Preview what gets sent' and copy it from there.", "err"); }
+  };
+
+  /* ---- after Send: show what Claude is doing, then open the next round ---- */
+  const TH = document.createElement("div"); TH.className = "think"; TH.hidden = true; TH.setAttribute("role", "status"); document.body.appendChild(TH);
+  let thPoll = null, thLast = null, thClosed = false;
+  const ago = t => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`; };
+  function drawThink(st) {
+    if (!st || st.state === "none" || thClosed) { TH.hidden = true; document.body.classList.remove("thinking-dim"); return; }
+    const done = st.state === "ready" || st.state === "done", log = st.log || [], t0 = log.length ? log[0].t : Date.now() / 1000;
+    const head = done ? `<span class="ok">✓</span>${st.state === "ready" ? (st.next ? "Next round is ready" : esc((log[log.length - 1] || {}).m || "Done")) : "Claude has replied"}`
+      : `<span class="spin"></span><span>${st.state === "sent" ? "Sent. Waiting for Claude to pick it up" : "Claude is thinking"}<span class="dotsx"></span></span>`;
+    TH.className = "think" + (done ? " ready" : "");
+    TH.innerHTML = `<div class="th">${head}<span class="el">${done ? "took " + ago(t0 + Date.now() / 1000 - log[log.length - 1].t) : ago(t0)}</span>${done ? `<button class="x" data-thx title="Hide">✕</button>` : ""}</div>
+      <ol>${log.map((l, i) => { const cur = i === log.length - 1 && !done; return `<li class="${cur ? "cur" : ""}"><span class="ic">${cur ? "•" : "✓"}</span><span>${esc(l.m)}${cur ? `<span class="dotsx"></span>` : ""}</span></li>`; }).join("")}</ol>
+      ${st.state === "ready" && st.next ? `<div class="go"><a class="btn primary" href="${esc(st.next)}">Open the next round →</a><span id="thcd"></span></div>`
+        : st.state === "done" ? `<div class="go">Claude's reply is in your terminal.</div>` : ""}`;
+    TH.hidden = false;
+    document.body.classList.toggle("thinking-dim", !done);
+    if (done) { clearInterval(thPoll); thPoll = null; }
+    if (st.state === "ready" && st.next && !(S.opened || {})[st.next] && (st.log || []).length && thLast !== "ready") {
+      S.opened = { ...(S.opened || {}), [st.next]: 1 }; save();
+      let n = 3; const cd = () => { const e = document.getElementById("thcd"); if (e) e.textContent = `opening in ${n}s…`; if (n-- <= 0) location.href = st.next; else setTimeout(cd, 1000); }; cd();
+    }
+    thLast = st.state;
+  }
+  async function pollThink() {
+    try { const r = await fetch("/__status?board=" + encodeURIComponent(ROUND.id)); drawThink(await r.json()); } catch {}
+  }
+  function watchThink() { thClosed = false; if (!thPoll) { pollThink(); thPoll = setInterval(pollThink, 1500); } }
+  document.addEventListener("click", e => { if (e.target.closest("[data-thx]")) { thClosed = true; TH.hidden = true; document.body.classList.remove("thinking-dim"); } });
+  if (location.protocol.startsWith("http") && S.sentAt) watchThink();
+  /* drag-rank */
+  let drag = null;
+  document.addEventListener("pointerdown", e => {
+    const li = e.target.closest(".rank li[data-rq]");
+    if (!li || e.target.closest("button") || e.button > 0) return;
+    e.preventDefault();
+    drag = { li, ol: li.parentElement, y0: e.clientY, moved: false };
+    try { li.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  document.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const { li, ol } = drag;
+    if (!drag.moved && Math.abs(e.clientY - drag.y0) < 4) return;
+    drag.moved = true; li.classList.add("dragging"); ol.classList.add("sorting");
+    const after = [...ol.children].filter(x => x !== li)
+      .find(x => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    if (after) { if (li.nextElementSibling !== after) ol.insertBefore(li, after); }
+    else if (ol.lastElementChild !== li) ol.appendChild(li);
+    [...ol.children].forEach((x, i) => { const n = x.querySelector(".rk"); if (n) n.textContent = i + 1; });
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const { li, ol, moved } = drag; drag = null;
+    li.classList.remove("dragging"); ol.classList.remove("sorting");
+    if (!moved) return;
+    const q = ROUND.questions.find(x => x.id === li.dataset.rq), cur = rankOf(q);
+    S.rank[q.id] = [...ol.children].map(x => cur[+x.dataset.j]);
+    save(); render();
+  };
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
+
+  render();
+  newerRounds();
+})();
+</script>
+</body>
+</html>

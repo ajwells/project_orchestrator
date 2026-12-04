@@ -62,6 +62,7 @@ optional `figure` (inline HTML/SVG shown above the answers). Every question gets
 | `chips` | `options: [..]`, `multi: true`, `other: true` | early scoping; switch to rank / options once the user ticks everything |
 | `text` | `placeholder`, `mono: true` | examples, pasted samples |
 | `rank` | `options: [..]` (your suggested order) | priorities; the user drags to reorder |
+| `revise` | `sections: [{key, title, addLabel, rows: [{id, text, suggest?: {act, to, why}}]}]` | (FEAT-025) a whole plan, every line with keep / change / drop and an add box per section; Claude's suggestions start applied with Undo. `orchestrator.py revise-round` writes it |
 | `pairs` | `pairs: [["A wins", "B wins"], …]` | this-or-that trade-offs, with "it depends" |
 | `options` | `options: [{key, title, code?, mock?, pros, cons, rec?}]`, `note?` | concrete alternatives side by side |
 

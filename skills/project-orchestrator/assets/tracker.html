@@ -453,6 +453,7 @@
   .connect p { color: var(--muted); margin: 0 0 18px; font-size: 14.5px; }
   .connect code { font: 13px var(--mono); background: var(--soft); padding: 1px 5px; border-radius: 4px; }
   .heldnote { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+  .plrev { margin-top: 10px; }   /* FEAT-025 */
 </style>
 </head>
 <body>
@@ -1763,7 +1764,9 @@
         </div>
         ${rn ? `<button class="fold" data-fold="pl:reqs">${ro ? "▾" : "▸"} Requirements · ${rn} in ${reqs.length} groups</button>
           ${ro ? reqs.map(g => `<div class="plsec">${esc(g.id)} · ${esc(g.title || "")}</div><ul class="pll">${(g.items || []).map(([id, t]) => `<li><span class="plk">${esc(id)}</span>${esc(t)}</li>`).join("")}</ul>`).join("") : ""}` : ""}
-        <p class="foot">Approved ${esc(plDate(p.approved))}${p.page ? ` · <a href="${esc(p.page)}" target="_blank" rel="noopener">the plan page ↗</a>` : ""}</p></div>`;
+        <p class="foot">Approved ${esc(plDate(p.approved))}${p.page ? ` · <a href="${esc(p.page)}" target="_blank" rel="noopener">the plan page ↗</a>` : ""}${(p.versions || []).length ? ` · ${p.versions.length} older version${p.versions.length > 1 ? "s" : ""} in History` : ""}</p>
+        <div class="plrev">${UI.revising && Date.now() - UI.revising < 20 * 60e3 ? `<span class="foot">Asked Claude for a revision round; it opens here as a round page.</span>`
+          : `<button class="btn" data-revise="1" title="A round with every line of today's plan: keep, change, drop or add">✎ Revise the plan</button>`}</div></div>`;
   }
   function planBox(pl, open) {
     const i = I.find(x => x.h.id === pl.id), st = i ? i.h.status : "";
@@ -1797,13 +1800,25 @@
         ${ps.length ? ps.map(p => planBox(p, plFold("plan:" + p.id, p === newest))).join("") : `<p class="none">No plans here yet.</p>`}</div>`;
     }).join("");
   }
+  function planVersion(v, k) {   /* FEAT-025: an old version, folded, with its dates and what the next one changed */
+    const o = plFold("plv:" + k, false), reqs = v.requirements || [];
+    const li = rows => rows.map(r => `<li><span class="plk">${esc(r[0])}</span>${esc(r[1])}</li>`).join("");
+    return `<div class="plbox${o ? " open" : ""}"><button class="plhead" data-fold="plv:${k}"><span class="plarr">${o ? "▾" : "▸"}</span><b>Plan of ${esc(plDate(v.approved))}</b>
+        <span class="plst">replaced ${esc(plDate(v.replaced))}${v.summary ? ` · ${esc(v.summary)}` : ""}</span></button>
+      ${o ? `<div class="plbody"><p class="plvision">${esc(v.vision || "")}</p>
+        ${(v.defaults || []).length ? `<div class="plsec">Defaults</div><ul class="pll">${li(v.defaults)}</ul>` : ""}
+        ${(v.risks || []).length ? `<div class="plsec">Risks</div><ul class="pll">${li(v.risks)}</ul>` : ""}
+        ${reqs.map(g => `<div class="plsec">${esc(g.id)} · ${esc(g.title || "")}</div><ul class="pll">${li(g.items || [])}</ul>`).join("")}
+        ${v.page ? `<p class="foot"><a href="${esc(v.page)}" target="_blank" rel="noopener">its plan page ↗</a></p>` : ""}</div>` : ""}</div>`;
+  }
   function historyCard() {
     const link = P && P.h.plan, o = plFold("pl:history", false);
     const n = M.length, pcn = PC.length;
-    const what = [link ? "the first plan page" : "", n ? `${n} milestone${n > 1 ? "s" : ""}` : "", pcn ? `${pcn} plan change${pcn > 1 ? "s" : ""}` : ""].filter(Boolean);
+    const vs = (PLANS.project && PLANS.project.versions) || [];   /* FEAT-025: every earlier version of the project plan */
+    const what = [vs.length ? `${vs.length} earlier plan version${vs.length > 1 ? "s" : ""}` : "", link ? "the first plan page" : "", n ? `${n} milestone${n > 1 ? "s" : ""}` : "", pcn ? `${pcn} plan change${pcn > 1 ? "s" : ""}` : ""].filter(Boolean);
     if (!what.length) return "";
     return `<div class="card2 plhist"><button class="fold" data-fold="pl:history">${o ? "▾" : "▸"} History: ${esc(what.join(", "))}</button>
-      ${o ? `${link ? `<p>The first project plan page: <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)} ↗</a></p>` : ""}
+      ${o ? `${vs.map((v, k) => planVersion(v, k)).join("")}${link ? `<p>The first project plan page: <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)} ↗</a></p>` : ""}
         ${M.map(m => `<div class="ms"><div class="mh"><span class="mid">${esc(m.h.id)}</span><span class="mname">${esc(m.h.name)}</span></div>
           ${bullets(m.body, "What gets built").length ? `<div class="dw"><b>Builds:</b> ${bullets(m.body, "What gets built").map(esc).join(" · ")}</div>` : ""}
           ${bullets(m.body, "Done when").length ? `<div class="dw"><b>Done when:</b> ${bullets(m.body, "Done when").map(esc).join(" · ")}</div>` : ""}</div>`).join("")}
@@ -2478,7 +2493,11 @@
   app.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     const d = b.dataset, pc = id => PC.find(x => x.h.id === id);
-    if (d.discover) {
+    if (d.revise) {   /* FEAT-025 */
+      UI.revising = Date.now(); saveUI();
+      run(() => askClaude("revise", "project"), claudeOn() ? "asked Claude for a plan revision round" : "the plan revision is queued until a Claude session picks it up");
+    }
+    else if (d.discover) {
       const i = I.find(x => x.h.id === d.discover); if (!i) return;
       (UI.discovering = UI.discovering || {})[i.h.id] = { t: Date.now(), was: roundOf(i) }; saveUI();
       const fromLater = i.h.status === "later";   /* FEAT-015 */

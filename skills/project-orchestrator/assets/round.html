@@ -351,6 +351,15 @@
   #send.off { opacity: .45; cursor: not-allowed; }
   .next.nudge { animation: nudge 1.4s ease-out; border-radius: 12px; }
   @keyframes nudge { 0%, 60% { box-shadow: 0 0 0 3px var(--accent, #7c8cff); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  /* FEAT-025: the revise question */
+  .rvsec { margin: 10px 0 16px; } .rvh { font: 600 12px var(--ui, system-ui); letter-spacing: .05em; text-transform: uppercase; opacity: .75; margin-bottom: 4px; }
+  .rvrow { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--line, #333); font-size: 14px; }
+  .rvrow .rvid { font-family: var(--mono, monospace); font-size: 12px; color: var(--accent, #7c8cff); min-width: 44px; padding-top: 2px; }
+  .rvrow .rvt { flex: 1; } .rvrow .rvt input { width: 100%; margin-top: 6px; box-sizing: border-box; }
+  .rvrow .rvsg { font-size: 12px; opacity: .8; margin-top: 3px; } .rvrow .rvb { display: flex; gap: 4px; }
+  .rvrow.drop .rvt > div:first-child { text-decoration: line-through; opacity: .6; } .rvrow.change { background: rgba(124,140,255,.06); }
+  .rvb .mini.on { background: var(--accent); color: #fff; border-color: var(--accent); } .rvrow.drop .rvb .mini.on { background: var(--bad, #d55); border-color: var(--bad, #d55); }
+  .rvadd { width: 100%; box-sizing: border-box; min-height: 38px; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -402,6 +411,11 @@
     document.querySelectorAll(".xt").forEach(el => { const s = Math.round((Date.now() - +el.dataset.since) / 1000); el.textContent = `(${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")})`; });
   }, 2000);
   const rankOf = q => S.rank[q.id] || q.options;
+  /* FEAT-025: a "revise" question lists every line of a plan (sections of rows) with keep / change / drop, and an
+     "add" box under each section. Claude's suggested edits ({act, to, why}) start applied; Undo sets a row back to keep. */
+  S.rev = S.rev || {}; S.radd = S.radd || {};
+  const rvOf = (q, r) => ((S.rev[q.id] || {})[r.id]) || (r.suggest ? { act: r.suggest.act, to: r.suggest.to || "" } : { act: "keep", to: "" });
+  const rvSet = (qid, rid, v) => { (S.rev[qid] = S.rev[qid] || {})[rid] = v; };
   /* BUG-033: the "What next?" buttons always come in one order, whatever order the data lists them in:
      staying or going back on the left, moving forward on the right. Unknown keys sit in the middle, as written. */
   const NEXT_ORDER = ["ask", "revisit", "change", "revise", "back", "explore", "next", "plan", "approve"];
@@ -576,6 +590,13 @@
         : q.type === "rank" ? `<ol class="rank">${rankOf(q).map((o, j, a) => `<li data-rq="${q.id}" data-j="${j}" title="Drag to reorder"><span class="grip">⋮⋮</span><span class="rk">${j + 1}</span><span class="rl">${esc(o)}</span>
             <button class="mini" data-rk="${q.id}" data-j="${j}" data-d="-1" ${j === 0 ? "disabled" : ""}>↑</button><button class="mini" data-rk="${q.id}" data-j="${j}" data-d="1" ${j === a.length - 1 ? "disabled" : ""}>↓</button></li>`).join("")}</ol>
           <input type="text" data-a="${q.id}" placeholder="A note on the order (optional)…" value="${esc(S.a[q.id] || "")}">`
+        : q.type === "revise" ? q.sections.map(sec => `<div class="rvsec"><div class="rvh">${esc(sec.title)} <small>${sec.rows.length}</small></div>
+            ${sec.rows.map(r => { const v = rvOf(q, r), sg = r.suggest, onSg = sg && v.act === sg.act;
+              return `<div class="rvrow ${v.act}"><span class="rvid">${esc(r.id)}</span><div class="rvt"><div>${esc(r.text)}</div>
+                ${sg ? `<div class="rvsg">${onSg ? "Suggested" : "Claude suggested"}: <b>${esc(sg.act)}</b>${sg.why ? ` · ${esc(sg.why)}` : ""}${onSg ? ` <button class="mini" data-rvundo="${q.id}" data-row="${esc(r.id)}">Undo</button>` : ""}</div>` : ""}
+                ${v.act === "change" ? `<input type="text" data-rvto="${q.id}|${esc(r.id)}" placeholder="The new wording" value="${esc(v.to || "")}">` : ""}</div>
+                <div class="rvb">${["keep", "change", "drop"].map(a => `<button class="mini ${v.act === a ? "on" : ""}" data-rv="${q.id}" data-row="${esc(r.id)}" data-v="${a}">${a}</button>`).join("")}</div></div>`; }).join("")}
+            ${sec.add === false ? "" : `<textarea class="rvadd" data-radd="${q.id}|${esc(sec.key)}" placeholder="${esc(sec.addLabel || "Add one per line")}">${esc((S.radd[q.id] || {})[sec.key] || "")}</textarea>`}</div>`).join("")
         : q.type === "pairs" ? q.pairs.map((p, j) => { const v = (S.pairs[q.id] || {})[j]; return `<div class="pair">
             <button class="side ${v === "a" ? "sel" : ""}" data-pr="${q.id}" data-j="${j}" data-v="a">${esc(p[0])}</button><span class="vs">or</span>
             <button class="side ${v === "b" ? "sel" : ""}" data-pr="${q.id}" data-j="${j}" data-v="b">${esc(p[1])}</button>
@@ -608,13 +629,18 @@
       const q = ROUND.questions.find(x => x.id === d.rk), a = [...rankOf(q)], j = +d.j, k = j + +d.d;
       [a[j], a[k]] = [a[k], a[j]]; S.rank[d.rk] = a;
     }
+    else if (d.rv) { const q = ROUND.questions.find(x => x.id === d.rv), r = q.sections.flatMap(x => x.rows).find(x => x.id === d.row), v = rvOf(q, r);
+      rvSet(d.rv, d.row, { act: d.v, to: d.v === "change" ? (v.to || (r.suggest && r.suggest.to) || r.text) : "" }); }
+    else if (d.rvundo) { rvSet(d.rvundo, d.row, { act: "keep", to: "" }); }
     else if (d.pr) { const p = S.pairs[d.pr] = S.pairs[d.pr] || {}; p[d.j] = p[d.j] === d.v ? "" : d.v; }
     else return;
     save(); render();
   });
   document.addEventListener("input", e => {
     const d = e.target.dataset;
-    if (d.a) S.a[d.a] = e.target.value; else if (d.fn) S.fnote[d.fn] = e.target.value; else if (d.fix) S.pbfix[d.fix] = e.target.value; else return;
+    if (d.rvto) { const [q, r] = d.rvto.split("|"); rvSet(q, r, { act: "change", to: e.target.value }); }
+    else if (d.radd) { const [q, k] = d.radd.split("|"); (S.radd[q] = S.radd[q] || {})[k] = e.target.value; }
+    else if (d.a) S.a[d.a] = e.target.value; else if (d.fn) S.fnote[d.fn] = e.target.value; else if (d.fix) S.pbfix[d.fix] = e.target.value; else return;
     save();
   });
 
@@ -633,6 +659,18 @@
       if (q.type === "rank") {
         L.push(`${i + 1}. ${q.title}`, S.rank[q.id] ? "" : "   (not reordered: Claude's suggested order stands)");
         rankOf(q).forEach((o, j) => L.push(`   ${j + 1}. ${o}`));
+        if (T(q.id)) L.push(`   note: ${T(q.id)}`);
+        L.push(""); return;
+      }
+      if (q.type === "revise") {   /* FEAT-025 */
+        L.push(`${i + 1}. ${q.title}`);
+        q.sections.forEach(sec => {
+          const ch = sec.rows.map(r => [r, rvOf(q, r)]).filter(([, v]) => v.act !== "keep");
+          const adds = ((S.radd[q.id] || {})[sec.key] || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+          L.push(`   [${sec.key}] ${sec.title}: ${sec.rows.length - ch.length} kept, ${ch.length} changed or dropped, ${adds.length} added`);
+          ch.forEach(([r, v]) => L.push(`   - ${r.id} ${v.act.toUpperCase()}${v.act === "change" ? ` → ${(v.to || "").trim()}` : ""}${r.suggest && r.suggest.act === v.act ? " (Claude's suggestion)" : ""}`));
+          adds.forEach(a => L.push(`   - ADD: ${a}`));
+        });
         if (T(q.id)) L.push(`   note: ${T(q.id)}`);
         L.push(""); return;
       }
@@ -663,6 +701,7 @@
   const answered = () => ROUND.questions.filter(q => q.type === "options" ? (S.chips[q.id] || []).length || (S.a[q.id] || "").trim()
     : q.type === "rank" ? S.rank[q.id] || (S.a[q.id] || "").trim()
     : q.type === "pairs" ? Object.values(S.pairs[q.id] || {}).some(Boolean)
+    : q.type === "revise" ? true
     : q.type === "chips" ? (S.chips[q.id] || []).length || (S.a[q.id] || "").trim() : (S.a[q.id] || "").trim()).length;
   function summary() {
     const pv = $("#pv"); if (pv) pv.textContent = text();

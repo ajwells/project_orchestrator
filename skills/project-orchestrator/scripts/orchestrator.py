@@ -565,6 +565,21 @@ def save_plan(args):
                "vision": P.get("vision", ""), "defaults": P.get("defaults") or [], "risks": P.get("risks") or [],
                "requirements": P.get("tree") or []}
         out = os.path.join(root, "plans", "project.json")
+        old = None
+        if os.path.isfile(out):
+            try:
+                old = json.load(open(out, encoding="utf-8"))
+            except ValueError:
+                old = None
+        if old and old.get("page") != page:   # FEAT-025: a revision; the old version goes to History
+            ch = plan_changes(old, doc)
+            versions = old.pop("versions", []) or []
+            old["replaced"] = stamp
+            old["summary"] = args.summary or summarize_changes(ch)
+            doc["versions"] = [old] + versions
+            apply_revision(root, ch, stamp, page)
+        elif old:
+            doc["versions"] = old.get("versions") or []
     else:
         fp = os.path.join(root, "items", f"{args.item}.md")
         if not os.path.isfile(fp):
@@ -583,6 +598,132 @@ def save_plan(args):
         json.dump(doc, f, ensure_ascii=False, indent=1)
         f.write("\n")
     print(f"  saved    {out}")
+    return 0
+
+
+def plan_rows(p):
+    """FEAT-025: every line of a project plan as {id: (section, text)}: the vision, defaults, risks, requirements."""
+    rows = {"vision": ("vision", p.get("vision") or "")}
+    for r in p.get("defaults") or []:
+        rows[r[0]] = ("defaults", r[1])
+    for r in p.get("risks") or []:
+        rows[r[0]] = ("risks", r[1] + (f" → {r[2]}" if len(r) > 2 and r[2] else ""))
+    for g in p.get("requirements") or []:
+        for r in g.get("items") or []:
+            rows[r[0]] = ("requirements", r[1])
+    return rows
+
+
+def plan_changes(old, new):
+    a, b = plan_rows(old), plan_rows(new)
+    return {"added": [(k, b[k]) for k in b if k not in a],
+            "dropped": [(k, a[k]) for k in a if k not in b],
+            "changed": [(k, a[k], b[k]) for k in b if k in a and a[k][1] != b[k][1]]}
+
+
+def summarize_changes(ch):
+    parts = []
+    if any(k == "vision" for k, *_ in ch["changed"]):
+        parts.append("the vision reworded")
+    for key, word in (("changed", "changed"), ("added", "added"), ("dropped", "dropped")):
+        ids = [x[0] for x in ch[key] if x[0] != "vision"]
+        if ids:
+            parts.append(f"{len(ids)} {word} ({', '.join(ids[:6])}{'…' if len(ids) > 6 else ''})")
+    return "; ".join(parts) or "no line changed"
+
+
+def new_item(root, type_, title, body, extra=None):
+    """FEAT-025: the next free <PREFIX>-NNN.md in items/, status inbox (claimed with O_EXCL like decisions)."""
+    pre = {"feature": "FEAT", "bug": "BUG", "task": "TASK"}[type_]
+    d = os.path.join(root, "items")
+    n = max([int(m.group(1)) for f in os.listdir(d) for m in [re.match(rf"^{pre}-(\d+)\.md$", f)] if m], default=0) + 1
+    while True:
+        iid = f"{pre}-{n:03d}"
+        path = os.path.join(d, iid + ".md")
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            n += 1
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    head = {"id": iid, "type": type_, "title": one_line(title, 160), "status": "inbox", "source": "plan revision",
+            "created": now[:10], **(extra or {})}
+    text = "---\n" + "".join(f"{k}: {v}\n" for k, v in head.items()) + "---\n\n" + body.strip() + f"\n\n## History\n- {now} {extra and extra.get('links') and 'added by the plan revision' or 'created'}\n"
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    return iid
+
+
+def apply_revision(root, ch, stamp, page):
+    """FEAT-025: what approving a revised project plan does besides saving it: each change becomes a decision, each
+    new requirement an inbox item, and every open item linked to a changed or dropped requirement gets a note."""
+    sec = {"defaults": "default", "risks": "risk", "requirements": "requirement", "vision": "vision"}
+    for k, (s, t) in ch["added"]:
+        write_decision(root, f"Plan revision: add {sec[s]} {k}", t, f"from the revised plan page {page}", source="you", made=stamp)
+        if s == "requirements":
+            iid = new_item(root, "feature", t, f"## What it's for\n- New requirement {k} from the plan revision ({page}).", {"links": k})
+            print(f"  inbox    {iid} for {k}")
+    for k, (s, t) in ch["dropped"]:
+        write_decision(root, f"Plan revision: drop {sec[s]} {k}", f"Dropped: {t}", f"from the revised plan page {page}", source="you", made=stamp)
+    for k, (s, a), (_, b) in ch["changed"]:
+        write_decision(root, f"Plan revision: change {sec[s]} {k}", b, f"from the revised plan page {page}", [f"before: {a}"], source="you", made=stamp)
+    touched = {k: "dropped" for k, _ in ch["dropped"]}
+    touched.update({k: "changed" for k, *_ in ch["changed"] if k != "vision"})
+    if not touched:
+        return
+    open_st = {"inbox", "planned", "doing", "done", "later", "split"}
+    d = os.path.join(root, "items")
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".md"):
+            continue
+        fp = os.path.join(d, f)
+        h, _ = read_doc(fp)
+        if not h or h.get("status") not in open_st:
+            continue
+        links = [x.strip() for x in str(h.get("links") or "").split(",")]
+        hit = [k for k in touched if k in links]
+        if hit:
+            text = open(fp, encoding="utf-8").read()
+            text = with_history(text, f"{stamp} the plan revision ({page}) " + ", ".join(f"{touched[k]} {k}" for k in hit) + ": check this item still fits")
+            open(fp, "w", encoding="utf-8", newline="\n").write(text)
+            print(f"  noted    {h.get('id')} ({', '.join(hit)})")
+
+
+def revise_round(args):
+    """FEAT-025: the round data for "Revise the plan": every line of plans/project.json as a revise question
+    (keep / change / drop, add under each section). --suggest is a JSON file {row id: {act, to, why}} with Claude's
+    suggested edits, which start applied on the page."""
+    root = os.path.join(os.path.abspath(args.repo), ".orchestrator")
+    pj = os.path.join(root, "plans", "project.json")
+    if not os.path.isfile(pj):
+        sys.exit("no plans/project.json: approve a project plan first (save-plan --project)")
+    p = json.load(open(pj, encoding="utf-8"))
+    sg = json.load(open(args.suggest, encoding="utf-8")) if args.suggest else {}
+    row = lambda i, t: {"id": i, "text": t, **({"suggest": sg[i]} if i in sg else {})}
+    secs = [{"key": "vision", "title": "Vision", "rows": [row("vision", p.get("vision") or "")], "add": False},
+            {"key": "defaults", "title": "Defaults", "rows": [row(r[0], r[1]) for r in p.get("defaults") or []], "addLabel": "Add a default, one per line"},
+            {"key": "risks", "title": "Risks", "rows": [row(r[0], r[1] + (f" → {r[2]}" if len(r) > 2 and r[2] else "")) for r in p.get("risks") or []], "addLabel": "Add a risk, one per line"}]
+    for g in p.get("requirements") or []:
+        secs.append({"key": g.get("id"), "title": f"{g.get('id')} · {g.get('title', '')}", "rows": [row(r[0], r[1]) for r in g.get("items") or []],
+                     "addLabel": f"Add a requirement to {g.get('id')}, one per line"})
+    secs.append({"key": "newgroup", "title": "A new requirement group", "rows": [], "addLabel": "Name it on the first line, then one requirement per line"})
+    n = sum(len(x["rows"]) for x in secs)
+    R = {"id": args.id, "project": f"{p.get('title') or 'The project'} · plan revision", "label": f"Revise the plan (approved {p.get('approved', '')[:10]}): {n} lines",
+         "timeline": {"stages": [{"name": "Revise", "note": "today's plan", "rounds": [{"id": args.id, "page": args.id + ".html", "topic": "Keep, change, drop, add"}]},
+                                 {"name": "Plan", "note": "you approve it", "rounds": []}]},
+         "playback": {"title": "What a revision does (tick ✓ or ✕)", "items": [
+             "This round starts from the plan as it is today; every line is here. Mark only what should change.",
+             f"{len(sg)} line(s) start with my suggested edit applied, each with why. Undo any you don't want." if sg else "I have no suggested edits this time; everything starts as keep.",
+             "Next I show the revised plan for you to approve. Approving keeps the old version in History, logs each change as a decision, and adds new requirements to the inbox."],
+             "confidence": 80, "gaps": "Only what you mark here."},
+         "questions": [{"id": "rev", "type": "revise", "title": "Today's plan: keep, change or drop each line; add under any section",
+                        "why": "Anything you leave on keep stays word for word.", "sections": secs}],
+         "nextOptions": [["plan", "Show me the revised plan", "The new plan page, with what changed marked, for you to approve."],
+                         ["ask", "Ask me more", "If something needs talking through first."]],
+         "missed": "Anything else about the plan?"}
+    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
+        f.write("const ROUND = " + json.dumps(R, ensure_ascii=False, indent=1) + ";\n")
+    print(f"  wrote    {args.out} ({n} lines, {len(sg)} suggested)")
     return 0
 
 
@@ -1813,6 +1954,12 @@ def main():
     sp.add_argument("--project", action="store_true", help="the page is the project's own plan (vision, defaults, risks)")
     sp.add_argument("--page", required=True, help="the approved plan page (its .html file)")
     sp.add_argument("--approved", help="when it was approved (YYYY-MM-DD HH:MM); default now")
+    sp.add_argument("--summary", help="FEAT-025: one line on what this revision changed (default: counted from the two versions)")
+    rr = sub.add_parser("revise-round", help="FEAT-025: round data for Revise the plan, from plans/project.json")
+    rr.add_argument("--repo", default=".")
+    rr.add_argument("--id", default="plan-revise", help="the round's id (and page name)")
+    rr.add_argument("--suggest", help="JSON {row id: {act: keep|change|drop, to, why}}: Claude's suggested edits")
+    rr.add_argument("--out", required=True, help="the round data .js to write (then build_round.py)")
     am = sub.add_parser("areas-migrate", help="old projects only, one-off: T0..T6 -> one closed milestone M1 (files to milestones/archive/), links -> M1, an area on every item")
     am.add_argument("--repo", default=".")
     am.add_argument("--dry-run", action="store_true", help="print what it would do, write nothing")
@@ -1830,7 +1977,7 @@ def main():
         sys.exit(f"missing {PAGE}")
     return {"init": init, "seed": seed, "session-start": session_start, "hook": hook, "review": review, "failure": failure, "worktree": worktree,
             "attention": attention, "decide": decide, "log-round": log_round_cmd, "usage": usage, "plan-change": plan_change, "plan-feature": plan_feature, "retype": retype,
-            "areas-migrate": areas_migrate, "save-plan": save_plan}[args.cmd](args)
+            "areas-migrate": areas_migrate, "save-plan": save_plan, "revise-round": revise_round}[args.cmd](args)
 
 
 if __name__ == "__main__":

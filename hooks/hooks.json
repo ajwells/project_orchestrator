@@ -1,0 +1,10 @@
+{
+  "description": "Project Orchestrator (BUG-039): the session note, the permission prompts on the Tracker, and the status line that saves the usage and context % for it. In a repo without .orchestrator/ they do nothing; in one with its own orchestrator.py hooks they step aside.",
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" session-start --plugin 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" session-start --plugin"}]}],
+    "Notification": [{"hooks": [{"type": "command", "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin"}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin"}]}],
+    "PermissionRequest": [{"hooks": [{"type": "command", "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin"}]}],
+    "PermissionDenied": [{"hooks": [{"type": "command", "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/skills/project-orchestrator/scripts/orchestrator.py\" attention --plugin"}]}]
+  }
+}

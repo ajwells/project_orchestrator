@@ -125,7 +125,7 @@ Add `plan: /<plan page>.html` to `project.md` (and `pages:` / `feedback:` if the
 `py <skill>/scripts/orchestrator.py areas-migrate --repo . [--dry-run]` once: it gives every item an area and folds the
 T milestones into one closed `M1` kept as history (files in `milestones/archive/`). New projects never need it.
 
-The hook also sets the project's `statusLine` to `orchestrator.py usage`. Claude Code hands a status line
+The hook also sets the project's `statusLine` to `orchestrator.py usage` (with the plugin, its SessionStart hook does it on the first session: BUG-039). Claude Code hands a status line
 the usage after each reply (`rate_limits`: the 5-hour and weekly `used_percentage` and `resets_at`,
 only when it knows them); `usage` saves them to `.orchestrator/status/usage.json` and prints
 `5h 62% · week 31%`. A status line the user already had is kept: it runs after the saving step on

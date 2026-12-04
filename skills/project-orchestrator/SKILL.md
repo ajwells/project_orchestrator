@@ -54,7 +54,10 @@ py <skill>/scripts/serve_board.py wait  --out .orchestrator/feedback --orchestra
 `serve` prints the address (a stable port per folder). Round pages are at
 `/<id>.html`, the Tracker at `/orchestrator`. Use `python3` or `py` as the system has it.
 
-Offer `py <skill>/scripts/orchestrator.py hook --repo .` once the project has a Tracker: every new
+Installed as the plugin (BUG-039), its own `hooks/hooks.json` does this for every project with an `.orchestrator/`: the
+session note and the prompts, and on the first session it writes the status line into `.claude/settings.local.json`
+(rewritten when a plugin update moves the script); a project with its own `orchestrator.py` hooks keeps those and the
+plugin's step aside. Without the plugin, offer `py <skill>/scripts/orchestrator.py hook --repo .` once the project has a Tracker: every new
 session then starts knowing what's queued and in progress, and a permission prompt in the
 terminal turns the page's status red until it's answered. It also adds a status line that saves
 the usage percentage (5-hour and weekly) for the page, which warns from 80% and shows when the

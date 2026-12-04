@@ -1025,11 +1025,82 @@ def carry_changes(st, before, after):
             st[k] = v
 
 
+def project_settings(repo):
+    """BUG-039: the project's own Claude Code settings (settings.json, then settings.local.json), merged shallowly."""
+    cfg = {}
+    for n in ("settings.json", "settings.local.json"):
+        fp = os.path.join(repo, ".claude", n)
+        try:
+            with open(fp, encoding="utf-8") as f:
+                d = json.load(f)
+            for k, v in (d if isinstance(d, dict) else {}).items():
+                cfg[k] = {**cfg[k], **v} if isinstance(v, dict) and isinstance(cfg.get(k), dict) else v
+        except (OSError, ValueError):
+            pass
+    return cfg
+
+
+def own_hooks(repo):
+    """BUG-039: the project already runs orchestrator.py from its own settings (the `hook` command put it there),
+    so the plugin's hooks step aside and nothing runs twice."""
+    for groups in (project_settings(repo).get("hooks") or {}).values():
+        for g in groups or []:
+            for h in (g or {}).get("hooks") or []:
+                c = str(h.get("command", ""))
+                if "orchestrator.py" in c and "--plugin" not in c and ("session-start" in c or "attention" in c):
+                    return True
+    return False
+
+
+def plugin_statusline(repo):
+    """BUG-039: plugins can't set a status line, and the usage % only reach the page through one. From the plugin's
+    session-start: if the project has no `orchestrator.py usage` status line, or it points at a copy of this script that
+    is gone (the plugin updated), write it (keeping any status line of the user's own, as `hook` does).
+    Returns a line for the start note, or ""."""
+    sl = project_settings(repo).get("statusLine")
+    old = str((sl or {}).get("command", "") if isinstance(sl, dict) else "")
+    me = os.path.abspath(__file__)
+    if "orchestrator.py" in old and " usage " in old:
+        m = re.search(r'"([^"]*orchestrator\.py)"', old)
+        if not m or os.path.isfile(m.group(1)):
+            return ""
+    path = os.path.join(repo, ".claude", "settings.local.json")
+    cfg = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        cfg = {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    if "orchestrator.py" in old and " usage " in old:
+        m = re.search(r"--then (\S+)", old)
+        theirs = m.group(1) if m else ""
+    else:
+        theirs = base64.urlsafe_b64encode(old.encode("utf-8")).decode("ascii") if old.strip() else ""
+    cmd = f'"{sys.executable}" "{me}" usage --repo "{repo}"' + (f" --then {theirs}" if theirs else "")
+    cfg["statusLine"] = {**(cfg.get("statusLine") if isinstance(cfg.get("statusLine"), dict) else {}), "type": "command", "command": cmd}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(cfg, f, indent=2)
+            f.write("\n")
+    except OSError:
+        return "- The usage and context % can't reach the Tracker: writing the status line to .claude/settings.local.json failed."
+    return ("- Set up the status line in .claude/settings.local.json (kept the one you had, it still shows) so the Tracker gets "
+            "the usage and context %: it takes effect from the next session (or after /config reload).")
+
+
 def session_start(args):
-    repo = os.path.abspath(args.repo)
+    repo = os.path.abspath(args.repo or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     root = os.path.join(repo, ".orchestrator")
     if not os.path.isdir(root):
         return 0  # not a Project Orchestrator project: say nothing
+    if getattr(args, "plugin", False) and own_hooks(repo):
+        return 0  # BUG-039: the project's own hook runs this; the plugin's steps aside
+    setup = plugin_statusline(repo) if getattr(args, "plugin", False) else ""
+    if not setup and not os.path.isfile(os.path.join(root, "status", "usage.json")) and "orchestrator.py" not in str((project_settings(repo).get("statusLine") or {}).get("command", "") if isinstance(project_settings(repo).get("statusLine"), dict) else ""):
+        setup = "- The Tracker shows no usage or context %: this project has no status line saving them. Offer `orchestrator.py hook --repo .` (or install the plugin)."
     # BUG-012: a new session has no permission prompt open; a cancelled one (Esc, the session
     # closed) never got its finish or refusal, so clear the list
     # TASK-027: the previous session wrapped up for /clear: say so once, and clear it so the strip
@@ -1071,6 +1142,8 @@ def session_start(args):
          f"    {py} \"{os.path.join(here, 'serve_board.py')}\" serve --dir {pages} --out {fb} --orchestrator .orchestrator",
          f"    {py} \"{os.path.join(here, 'serve_board.py')}\" wait --out {fb} --orchestrator .orchestrator",
          "Read the project-orchestrator skill's references/tracker.md for how to handle each event.", ""]
+    if setup:   # BUG-039
+        L[-1:-1] = [setup]
     if isinstance(wrapped, dict):
         at = datetime.fromtimestamp(int(wrapped.get("at", 0)) / 1000).strftime("%Y-%m-%d %H:%M") if wrapped.get("at") else "?"
         L.append(f"## The last session wrapped up for /clear ({wrapped.get('state', '?')} at {at})")
@@ -1367,6 +1440,17 @@ def attention(args):
     Idle "waiting for your input" notifications are ignored: between button presses that's normal.
     Prints nothing (so the normal prompt still shows) and never fails: a hook must not get in
     Claude's way."""
+    args.repo = os.path.abspath(args.repo or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    if getattr(args, "plugin", False):   # BUG-039: the plugin's hook steps aside when the project has its own
+        try:
+            if not os.path.isdir(os.path.join(args.repo, ".orchestrator")) or own_hooks(args.repo):
+                try:
+                    sys.stdin.buffer.read()
+                except Exception:
+                    pass
+                return 0
+        except Exception:
+            return 0
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
     except Exception:
@@ -1895,7 +1979,8 @@ def main():
     sd.add_argument("--plan", help='JSON: [{"title", "area", "what", "done": [...], "tasks": [...]}] or {"areas": [{"id", "name", "what": [...]}], "pieces": [...]}')
     sd.add_argument("--no-todos", action="store_true")
     ss = sub.add_parser("session-start", help="print what a new Claude session should know (the hook runs this)")
-    ss.add_argument("--repo", required=True)
+    ss.add_argument("--repo", help="the project (default: $CLAUDE_PROJECT_DIR, then the current folder)")
+    ss.add_argument("--plugin", action="store_true", help="BUG-039: run by the plugin's own hook: step aside if the project has its own hooks, and set up the status line")
     hk = sub.add_parser("hook", help="install the session-start hook in <repo>/.claude/settings.local.json")
     hk.add_argument("--repo", required=True)
     fl = sub.add_parser("failure", help="file a failing test run outside the current item as an inbox bug (or note a repeat)")
@@ -1909,7 +1994,8 @@ def main():
     fl.add_argument("--area"); fl.add_argument("--links"); fl.add_argument("--priority"); fl.add_argument("--why")
     fl.add_argument("--tail", type=int, default=40, help="lines of output to keep")
     at = sub.add_parser("attention", help="(run by Claude Code hooks) show / clear a permission prompt on the Tracker")
-    at.add_argument("--repo", required=True)
+    at.add_argument("--repo", help="the project (default: $CLAUDE_PROJECT_DIR, then the current folder)")
+    at.add_argument("--plugin", action="store_true", help="BUG-039: run by the plugin's own hook: steps aside if the project has its own hooks")
     us = sub.add_parser("usage", help="(run as the Claude Code status line) save the usage percentages for the Tracker")
     us.add_argument("--repo", required=True)
     us.add_argument("--then", help="your own status line command, base64: run after saving, its output printed instead")

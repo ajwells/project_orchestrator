@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project Orchestrator</title>
+<link rel="icon" id="fav" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%222%22 y=%222%22 width=%2228%22 height=%2228%22 rx=%227%22 fill=%22%237c8cff%22/%3E%3Crect x=%228%22 y=%229%22 width=%2216%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3Crect x=%228%22 y=%2215%22 width=%2211%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3Crect x=%228%22 y=%2221%22 width=%2214%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3C/svg%3E">   <!-- FEAT-027 -->
 <style>
   :root {
     --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2de; --soft: #f1f1ee;
@@ -1976,10 +1977,14 @@
     return `<div class="strip"><span class="dot"></span><b>Claude</b>&nbsp;not connected to this project. The page still works; ${Q.length ? "your requests wait in the queue and run when a session starts here" : "anything you ask Claude waits in the queue until a session starts here"}.${qs}</div>`;
   }
   const VIEWS = [["roadmap", "Roadmap"], ["needs", "Needs you"], ["done", "Done"], ["reqs", "Requirements"], ["activity", "Activity"]];
+  /* FEAT-027: the tab icon; FAV[1] is the same with an amber dot */
+  const FAV = ["data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%222%22 y=%222%22 width=%2228%22 height=%2228%22 rx=%227%22 fill=%22%237c8cff%22/%3E%3Crect x=%228%22 y=%229%22 width=%2216%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3Crect x=%228%22 y=%2215%22 width=%2211%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3Crect x=%228%22 y=%2221%22 width=%2214%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3C/svg%3E", "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect x=%222%22 y=%222%22 width=%2228%22 height=%2228%22 rx=%227%22 fill=%22%237c8cff%22/%3E%3Crect x=%228%22 y=%229%22 width=%2216%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3Crect x=%228%22 y=%2215%22 width=%2211%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3Crect x=%228%22 y=%2221%22 width=%2214%22 height=%223%22 rx=%221.5%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2226%22 cy=%226%22 r=%225.5%22 fill=%22%23f5a524%22 stroke=%22%231b1d27%22 stroke-width=%222%22/%3E%3C/svg%3E"];
+  function setFav(on) { const l = document.getElementById("fav"); if (l && l.getAttribute("href") !== FAV[+on]) l.setAttribute("href", FAV[+on]); }
   function render() {
     const name = (P && P.h.name) || "Project Orchestrator";
     document.title = (waitingOn() ? "⚠ " : limitHit() ? "⏸ " : "") + name + " · " + ({ plan: "Plan", tracker: "Tracker", decisions: "Decisions", ask: "Ask Claude" }[UI.tab] || "Tracker");
     const inbox = I.filter(i => i.h.status === "inbox").length, review = I.filter(i => i.h.status === "done").length + proposedDecs().length;
+    setFav(inbox + review > 0);   /* FEAT-027: the icon gets an amber dot while Needs you has anything */
     const focus = document.activeElement && document.activeElement.id === "qat";
     const draft = document.getElementById("qat") ? document.getElementById("qat").value : "";
     const qtype = document.getElementById("qatype") ? document.getElementById("qatype").value : "bug";

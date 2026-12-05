@@ -31,6 +31,14 @@ the calls themselves.
   think a plan is possible, but the user picks Keep asking / Explore / Draft the plan.
   Nothing gets built until they approve.
 - **Skipped questions come back** in the next round, rather than being dropped.
+- **Fixes only when asked** (BUG-041): Triage, Investigate and a whole-item Explain stop at the cause. A fix, a code
+  sketch or a "the fix is…" line is written only for **Propose a fix** (or when the user asks for one in a chat), and
+  code changes only after **Approve & start** or **▶ Start**.
+- **Keep it short:** a proposal or a reply is 3–5 bullets; more detail only when the user presses Explain. Add an SVG
+  diagram only when there's a flow to show.
+- **Never leave a press unanswered:** handle every event the waiter lists, and if something can't go ahead (a merge
+  that conflicts, a start that must wait), say so to the user at once, in the item's chat and the terminal.
+- **Never push** to a remote; the user pushes.
 
 Stages: **Discover** (questions) → **Explore** (concrete options side by side, your pick
 marked but never pre-selected) → **Plan** (requirements, architecture, roadmap, defaults,
@@ -116,26 +124,86 @@ suggestion. It appears in the card without losing their answers.
 
 ## The Tracker (projects in progress)
 
-Read `references/tracker.md` before working with `.orchestrator/`. In short: items are
+Read `references/tracker.md` for the file formats and commands before working with `.orchestrator/` (the rules
+are here, in Buttons below). In short: items are
 Markdown files with a small header, the page shows a roadmap, "Needs you" (reviews
 and triage), requirements and activity. You propose: triage suggestions
 (`suggest_*` fields), done with evidence, reorders. The user decides: planned,
 verified, links, order.
 
-The page's buttons arrive as `planner-<event>-<ID>` events (details in the reference):
-- `triage`: the user quick-added an item. Fill in your `suggest_*` fields.
-- `explain`: append a saved section to `explain/<ID>.md`, going deeper each time. `note: answer: <answer>; level N` is about one of your answers (a Findings / Proposed fix / Evidence gathered section, a chat reply, your triage, a done item's Summary): explain that answer only, as `## On <answer> · Level N · time`.
-- `chat`: a message on an item. Append your reply to `chat/<ID>.md`. Item `project` is the Ask Claude tab (`chat/project.md`): answer from the whole plan, and never create items or change code from it.
-- `start`: ▶ Start on a planned item. Make a branch, move it to doing, keep a progress note, then mark it done with a summary and evidence, and save its diff (`orchestrator.py review`). `note: parallel with X` means its own worktree (`orchestrator.py worktree`) and a background helper; see the reference.
-- `investigate`, `propose`, `evidence`: look into an item without changing code. Add a `## Findings`, `## Proposed fix` or `## Evidence gathered` section; an approved proposal arrives as `start`.
-- `drop`: the user dropped a log or capture. Draft inbox items from `drops/<id>.json`, each pointing at its lines, then a `drops/<id>.md` note.
-- `cancel`: ■ Stop on the item in doing. Commit the work as wip on its branch, move it back to planned (keep the branch), then take the next in the queue.
-- `reopen`: a done item came back with a note. Fix it on the same branch and mark it done again.
-- A test run failing on something outside your item: don't fix it there, file it with `orchestrator.py failure` (see the reference).
-- `merge`: the user verified an item that has a branch. Merge it into `main`.
-- `wrapup`: the user pressed **Wrap up** to get ready for `/clear`: let running tasks finish, write Progress notes, stop the waiter, then say it's safe (`serve_board.py wrapup` shows each stage; see the reference).
+**Always, whatever the button:**
+- The user makes every call. You may move an item from planned to doing (when they press Start or ask) and to done
+  with Evidence; **never** to verified (except by merging after Merge & done), **never** dismissed, **never** reordered.
+- Only the user changes an item's links and area; yours go in `suggest_*`.
+- A `later` item is never started and doesn't count as open work.
+- When you make a call the user didn't (a library, a default, a layout) or learn a lesson, write a proposed decision
+  (`orchestrator.py decide … --status proposed`, `kind: lesson` for a lesson) and carry on; it waits for their OK.
+- Item files are the source of truth; the page re-reads them every 2 s.
+- A parent item (a feature split into tasks) is never started or finished by you: work on its tasks.
+- Never set an item's `accepted:` (the user's ticks on Evidence), and never edit an old decision's text: supersede it.
+- In a worktree, never edit or commit `.orchestrator/` files: the main repo's copy is the one that counts.
 
-Fixes are only written when the user asks (Propose a fix or the chat).
+
+## Buttons: every event the Tracker sends (BUG-041)
+
+**These are the rules for each button, and this is the only place they live**, so they hold even after a long
+session is summarised. `references/tracker.md` has the file formats and commands, not rules. Each press arrives
+as `planner-<event>-<ID>`; handle every event the waiter lists, oldest first, then start `wait` again.
+
+- **`triage`** (quick-add): write `suggest_area`, `suggest_priority`, `suggest_links`, optionally `suggest_type` /
+  `suggest_dup`, and `suggest_why` (why this area and priority: what it affects, how often, where it fits; look at
+  any pasted picture). Leave `status: inbox`. **Never** a fix, a code sketch or "the fix is…".
+- **`investigate`**: find the cause; reproduce it if you can. Add `## Findings · YYYY-MM-DD HH:MM`: what happens,
+  the likely cause with file:line references, how sure you are, and which button fits next (Propose a fix, Gather
+  evidence, or plan it). **Never** a fix, a "Proposed fix" line, a code sketch or "the fix is…", and never change code.
+- **`propose`** (bugs and tasks; on a feature, do `plan`): add `## Proposed fix · YYYY-MM-DD HH:MM`: 3–5 bullets
+  (files and approach, why, risk, test), a diagram only for a flow. **Change no code.** **Not this…** arrives as a
+  chat: answer, and write a new `## Proposed fix` section when asked (it replaces the earlier one).
+- **`evidence`**: run the tests, scripts or replays that bear on it; add `## Evidence gathered · YYYY-MM-DD HH:MM`
+  with the exact commands, what came out and what it shows. **Change no code.**
+- **`discover`** (Run a discovery round): a short round `<ID>-discover` (playback, 2–4 questions; choices Keep asking,
+  the default, and Propose the plan). Set `round:` on the item. **Never** plan or build from it unless the user picks
+  Propose the plan.
+- **`plan`** (Propose a plan, features): build the plan page `<ID>-plan.html` straight away from the item and its
+  chats; unsure points are open decisions with your pick. Set `round:`. **Build nothing.**
+- **`feedback-<board>`** (a page was sent): see "Handling a sent round". On a plan page only **Approve the plan**
+  applies it (`plan-feature`, `save-plan`); **Change something** means a revised plan page; nothing picked means do
+  nothing and close it with a status message.
+- **`revise`** (Revise the plan): a revision round (`orchestrator.py revise-round`), then the revised plan page.
+  **Change the plan only when that page is approved** (`save-plan --project`).
+- **`start`** (▶ Start, or Approve & start on a proposal):
+  - `note: approved fix: <section>`: build **exactly that proposal**, nothing more or different.
+  - `note: queue after X`: leave it planned; start it as soon as X is done.
+  - `note: parallel with X`: its own worktree (`orchestrator.py worktree`).
+  - Otherwise one item at a time. Uncommitted changes in the way: ask in the item's chat, **never stash**.
+  - The work: branch `item/<ID>-<slug>`, `status: doing`, a `## Progress` note, `serve_board.py progress` steps.
+    Finished: commit, `## Summary` + `## Evidence` (ending with **To check:**), `status: done`,
+    `orchestrator.py review`, `progress --done`. **Never** set verified yourself.
+- **`merge`** (Merge & done; the page set `status: merging`): merge **now, before anything else**: `git switch main`,
+  `git merge --no-ff <branch>`, remove its worktree, **delete the branch** (a replayed copy's original too), then
+  `status: verified` and a history line. Only that makes it verified. If the merge changed the skill and the repo
+  publishes it (`tools/build_package.py`), refresh that copy with the merge's message: it bumps the version. Tell
+  the user the new version; **never push**. If it can't merge, leave it `merging` and say why at once.
+- **`reopen`**: fix it on the same branch, new `## Evidence`, done again. Empty note: ask on a round page.
+- **`cancel`** (■ Stop): commit the work as `wip:` on its branch, back to `planned`, keep the branch, update
+  Progress. **Never** merge, reset or delete.
+- **`chat`** on an item: append `## Claude · YYYY-MM-DD HH:MM` and a short reply to `chat/<ID>.md` (the user's
+  message is already saved there: **never add it again**, never rewrite earlier messages). Don't change status or
+  links from a chat.
+- **`chat-project`** (Ask Claude): answer from the whole plan in `chat/project.md`. **Never** create or change items,
+  decisions or code from it; suggest **Make it an item**.
+- **`explain`**: append to `explain/<ID>.md`, going deeper each level; never rewrite earlier sections. `note: answer:
+  …` explains that one answer only; a whole-item explain has no fix or code sketch.
+- **`explain-<board>-<qid>`** (Explain more on a round): write the HTML to its `answer_file`.
+- **`decision`** (a proposed decision turned down): reply in its History or write a new proposed decision that
+  supersedes it, and adapt the work.
+- **`retype`**: run `orchestrator.py retype`, commit, and triage it again if it's still in the inbox.
+- **`drop`** (a log or capture): one inbox item per distinct problem, each pointing at its lines; check for
+  duplicates first; then `drops/<id>.md`.
+- **`wrapup`**: let running tasks finish, write Progress notes, stop the waiter, then say it's safe. `note: cancel`
+  means carry on.
+- **`planchange`** (retired): change nothing in `milestones/`; if work is asked for, plan it as a feature.
+- A test failing outside your item: don't fix it there; file it with `orchestrator.py failure`.
 
 ## Files
 
@@ -148,4 +216,4 @@ Fixes are only written when the user asks (Propose a fix or the chat).
 - `assets/round.html`: the one renderer behind every round, explore and plan page.
 - `assets/tracker.html`: the Tracker.
 - `references/rounds.md`: ROUND fields, question types, sketches, plan pages.
-- `references/tracker.md`: `.orchestrator` file format, events, and the rules for what Claude may change.
+- `references/tracker.md`: the `.orchestrator` file formats and the commands for each event (the rules are in Buttons, above).

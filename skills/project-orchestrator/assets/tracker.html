@@ -62,6 +62,7 @@
   /* Claude status strip */
   .strip { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 7px 12px; border-radius: 9px; background: var(--soft);
     border: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+  .strip { text-align: center; }   /* BUG-040: each piece (bare text too) that wraps to two lines is centred in its column */
   /* TASK-028: the Wrap up suggestion next to the ctx bar, amber from 75%, red from 85% */
   .strip .wsug { font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; margin-left: 6px; padding: 1px 9px;
     border-radius: 999px; border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn); }

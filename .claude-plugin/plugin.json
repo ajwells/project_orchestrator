@@ -1,5 +1,5 @@
 {
   "name": "project-orchestrator",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Plan and run a software project in your browser: Claude asks in short visual rounds, nothing is built until you approve the plan, and a Tracker page holds the work, decisions and Claude's live progress as plain files in your repo."
 }

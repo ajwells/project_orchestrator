@@ -1141,7 +1141,9 @@ def session_start(args):
          "and presses buttons there; start the server and the waiter (as background tasks) so those reach you:",
          f"    {py} \"{os.path.join(here, 'serve_board.py')}\" serve --dir {pages} --out {fb} --orchestrator .orchestrator",
          f"    {py} \"{os.path.join(here, 'serve_board.py')}\" wait --out {fb} --orchestrator .orchestrator",
-         "Read the project-orchestrator skill's references/tracker.md for how to handle each event.", ""]
+         "You are the dispatcher (FEAT-028): route each press to its lane and keep the waiter running. "
+         "Read the project-orchestrator skill's SKILL.md (Lanes, then Buttons) for how to handle each event; "
+         "references/tracker.md has the formats, commands and the helpers' hand-off prompts.", ""]
     if setup:   # BUG-039
         L[-1:-1] = [setup]
     if isinstance(wrapped, dict):

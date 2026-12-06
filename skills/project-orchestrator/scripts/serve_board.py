@@ -588,7 +588,9 @@ def progress_change(st, args, now):
     """`progress`: change claude.json (`st`, in place) to say what Claude is working on."""
     # BUG-012: a step no longer clears `waiting`: with tasks in parallel it may come from another
     # task; the prompt's own tool call clears it (orchestrator.py attention)
-    its = {k: v for k, v in (st.get("items") or {}).items() if now - int(v.get("at", 0)) < 15 * 60e3}
+    # FEAT-028: an item with an open question (`ask`) stays listed until it is answered (BUG-042: one was missed for hours)
+    its = {k: v for k, v in (st.get("items") or {}).items()
+           if now - int(v.get("at", 0)) < 15 * 60e3 or v.get("ask")}
     if args.done:
         its.pop(args.item or st.get("item") or "", None)
         if args.item is None:
@@ -600,8 +602,16 @@ def progress_change(st, args, now):
             st.update(state="listening", step="", item="", set_at=0, items={})
     else:
         if args.item:
-            its[args.item] = {"step": args.step or "", "at": now}
-        st.update(state="working", item=args.item or "", step=args.step or "", set_at=now, items=its)
+            old = its.get(args.item) or {}
+            e = {"step": args.step or (old.get("step", "") if getattr(args, "waiting", None) else ""), "at": now}
+            lane = getattr(args, "lane", None) or old.get("lane")   # FEAT-028: answer, build or parallel; kept until changed
+            if lane:
+                e["lane"] = lane
+            if getattr(args, "waiting", None):   # FEAT-028: a helper asked you something; any later step clears it
+                e["ask"] = {"q": args.waiting, "at": now}
+            its[args.item] = e
+        step = args.step or ("waiting on you: " + args.waiting if getattr(args, "waiting", None) else "")
+        st.update(state="working", item=args.item or "", step=step, set_at=now, items=its)
     st["heartbeat"] = int(time.time() * 1000)
 
 
@@ -635,6 +645,8 @@ def main():
     g.add_argument("--item", help="the item being worked on, e.g. BUG-014")
     g.add_argument("--step", help='e.g. "running tests (3/5)"')
     g.add_argument("--done", action="store_true", help="finished with --item (or with everything): back to listening")
+    g.add_argument("--lane", choices=["answer", "build", "parallel"], help="FEAT-028: which lane is doing it (kept until changed)")
+    g.add_argument("--waiting", help='FEAT-028: the question this item waits on you for, e.g. "which port?"; the next step clears it')
     wu = sub.add_parser("wrapup", help="TASK-027: show the Wrap up stages on the Tracker (finishing, notes, ready for /clear, off)")
     wu.add_argument("--orchestrator", "--planner", dest="planner", required=True)
     wu.add_argument("--state", required=True, choices=["finishing", "notes", "ready", "off"])
@@ -683,6 +695,8 @@ def main():
                 log = {"id": args.item, "steps": []}
             if args.done:
                 log["steps"].append({"done": True, "at": now})
+            elif args.waiting:
+                log["steps"].append({"step": "waiting on you: " + args.waiting, "at": now})
             elif args.step and not (log["steps"] and log["steps"][-1].get("step") == args.step and not log["steps"][-1].get("done")):
                 log["steps"].append({"step": args.step, "at": now})
             write_atomic(sp, json.dumps(log, indent=1, ensure_ascii=False))

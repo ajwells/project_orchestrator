@@ -388,7 +388,7 @@ For a parallel start:
 1. `py <skill>/scripts/orchestrator.py worktree --repo . --item <ID>` makes a git worktree at
    `<repo>-worktrees/<ID>` on a new `item/<ID>-<slug>` branch from main, and writes `branch:` and
    `worktree:` on the item. Set `status: doing` and add a history line, as for any start.
-2. Hand the work to a background helper (the Agent tool) and keep the waiter running yourself. Tell
+2. Hand the work to a build helper (SKILL.md, Lanes; the build hand-off is below) and keep the waiter running yourself. Tell
    the helper: work and commit only inside the worktree path; report steps with
    `serve_board.py progress --orchestrator <repo>/.orchestrator --item <ID> --step …`; when finished, write
    `## Summary` and `## Evidence` on the item, run `orchestrator.py review`, set `status: done`, and
@@ -401,6 +401,41 @@ For a parallel start:
 
 `progress` keeps one step per item, so the strip shows "Claude on 2 tasks · TASK-022: … · BUG-002: …".
 `progress --item <ID> --done` ends just that item; without `--item` it clears everything.
+
+### Lanes: the hand-off prompts (FEAT-028)
+
+SKILL.md's Lanes section says who does what. These are the prompts, for the Agent tool, run in the background.
+Fill in the `<…>`; `<skill>` is the skill's folder, `<repo>` the main repo.
+
+**Quick answers** (lane 3), once per session; name it `answers` so SendMessage can reach it:
+
+```
+You answer the Tracker's quick presses for <repo>, one at a time: triage, investigate, propose, evidence,
+discover, plan, revise, sent pages, chats, explain, drop, decision. First read <skill>/SKILL.md (Principles,
+Always, Buttons) and <skill>/references/tracker.md (formats). For each press I send (its event JSON): do exactly
+what its Buttons entry says, report with `serve_board.py progress --orchestrator <repo>/.orchestrator --item <ID>
+--lane answer --step "…"`, end with `--done`, then reply in one or two lines: what you wrote and where. Never commit,
+never change code (scratch copies outside the repo are fine for evidence), never start or merge items, never prompt
+in the terminal. If you need the user: the item's chat + `progress --waiting "<question>"`, then reply
+`WAITING: <question>`.
+```
+
+**A build** (lanes 4 and 5), one per item; name it `build-<ID>`:
+
+```
+You build <ID> in the worktree <worktree> (branch <branch>) for <repo>. First read <skill>/SKILL.md (Principles,
+Always, Buttons: start) and <ID>'s file <repo>/.orchestrator/items/<ID>.md (<the approved fix section, if any:
+build exactly that>). Work and commit only inside <worktree>. Report each step with `serve_board.py progress
+--orchestrator <repo>/.orchestrator --item <ID> --lane <build|parallel> --step "…"`. When finished: write ## Summary
+and ## Evidence (ending with **To check:**) in <repo>/.orchestrator/items/<ID>.md, set status: done, run
+`orchestrator.py review --repo <repo> --item <ID>`, `progress --item <ID> --done`, and reply `DONE: <one line>`.
+Never edit or commit .orchestrator files inside the worktree, never merge, push or start other items, never
+prompt in the terminal. If you need the user: write it in <repo>/.orchestrator/chat/<ID>.md as `## Claude · <time>`,
+run `progress --item <ID> --waiting "<question>"`, and reply `WAITING: <question>`; you'll get the answer by message.
+```
+
+When a helper hands back, commit `.orchestrator/` in the main repo (`<ID>: <what>`), tell the user in a line, and
+give the next press (quick answers) or start the next queued build.
 
 ### Test failures outside the item
 

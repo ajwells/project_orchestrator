@@ -144,65 +144,100 @@ verified, links, order.
 - In a worktree, never edit or commit `.orchestrator/` files: the main repo's copy is the one that counts.
 
 
+## Lanes: who does what (FEAT-028)
+
+The work runs in lanes, so the page answers within a minute or two even while things are being built:
+
+1. **Server:** `serve_board.py serve`, a background shell, all session.
+2. **You, the session the user talks to (the dispatcher):** run the waiter; read every press and route it to a lane;
+   do **Merge & done** yourself at once (git on main: seconds), and `cancel`, `wrapup` and `retype`. **You are the only
+   one who commits `.orchestrator/`**: helpers write item files, you commit them when they hand back. Relay each
+   helper's result to the user in a line or two.
+3. **Quick answers: one helper** (the Agent tool, in the background) for triage, investigate, propose, evidence,
+   discover, plan, revise, a sent page (`feedback-…`), chats, explain, drop and decision. Start it on the first such
+   press with the quick-answer hand-off (`references/tracker.md`, Lanes), then give it each later press with
+   SendMessage, so it keeps its context. One press at a time, oldest first: keep the rest until it hands back.
+4. **The build queue: one build at a time.** ▶ Start (no note) or Approve & start: `orchestrator.py worktree`, then a
+   build helper in that worktree, with the build hand-off. A Start while a build runs stays queued (`queued:`); when
+   a build reaches review, start the next queued one.
+5. **Parallel builds:** `note: parallel with X` gets its own worktree and build helper; **at most 3 builds at once**
+   (a 4th waits in the queue). **Reopen** goes back to that item's build helper (SendMessage), or a new one in its
+   worktree.
+
+Each helper reports with `serve_board.py progress --item <ID> --lane answer|build|parallel --step "…"`, so the strip
+reads "Answering … · Building … (N queued) · Parallel …". Helpers read SKILL.md first and follow Buttons and Always;
+they **never** commit `.orchestrator/`, run the server or waiter, merge, push, start other items or prompt in the
+terminal.
+
+**When anyone needs the user** (a helper or you): write the question in the item's chat (`## Claude · <time>`), run
+`serve_board.py progress --item <ID> --waiting "<the question, short>"`, and stop that item (no `--done` while it waits). The strip turns red
+("Waiting on you"), the item shows under Needs you and the tab icon gets its dot, until the next step on that item.
+A helper then hands back `WAITING: <question>`; when the user's reply arrives (`chat` on that item), SendMessage it
+to that same helper. **Never** leave a question only in a Progress note or in the terminal (BUG-042).
+
+**Without a helper tool** (no Agent tool, or it fails): do every lane yourself, in turn, as one session; still use
+`--lane` and `--waiting`.
+
 ## Buttons: every event the Tracker sends (BUG-041)
 
 **These are the rules for each button, and this is the only place they live**, so they hold even after a long
 session is summarised. `references/tracker.md` has the file formats and commands, not rules. Each press arrives
 as `planner-<event>-<ID>`; handle every event the waiter lists, oldest first, then start `wait` again.
 
-- **`triage`** (quick-add): write `suggest_area`, `suggest_priority`, `suggest_links`, optionally `suggest_type` /
+- **`triage`** *[lane 3]* (quick-add): write `suggest_area`, `suggest_priority`, `suggest_links`, optionally `suggest_type` /
   `suggest_dup`, and `suggest_why` (why this area and priority: what it affects, how often, where it fits; look at
   any pasted picture). Leave `status: inbox`. **Never** a fix, a code sketch or "the fix is…".
-- **`investigate`**: find the cause; reproduce it if you can. Add `## Findings · YYYY-MM-DD HH:MM`: what happens,
+- **`investigate`** *[lane 3]*: find the cause; reproduce it if you can. Add `## Findings · YYYY-MM-DD HH:MM`: what happens,
   the likely cause with file:line references, how sure you are, and which button fits next (Propose a fix, Gather
   evidence, or plan it). **Never** a fix, a "Proposed fix" line, a code sketch or "the fix is…", and never change code.
-- **`propose`** (bugs and tasks; on a feature, do `plan`): add `## Proposed fix · YYYY-MM-DD HH:MM`: 3–5 bullets
+- **`propose`** *[lane 3]* (bugs and tasks; on a feature, do `plan`): add `## Proposed fix · YYYY-MM-DD HH:MM`: 3–5 bullets
   (files and approach, why, risk, test), a diagram only for a flow. **Change no code.** **Not this…** arrives as a
   chat: answer, and write a new `## Proposed fix` section when asked (it replaces the earlier one).
-- **`evidence`**: run the tests, scripts or replays that bear on it; add `## Evidence gathered · YYYY-MM-DD HH:MM`
+- **`evidence`** *[lane 3]*: run the tests, scripts or replays that bear on it; add `## Evidence gathered · YYYY-MM-DD HH:MM`
   with the exact commands, what came out and what it shows. **Change no code.**
-- **`discover`** (Run a discovery round): a short round `<ID>-discover` (playback, 2–4 questions; choices Keep asking,
+- **`discover`** *[lane 3]* (Run a discovery round): a short round `<ID>-discover` (playback, 2–4 questions; choices Keep asking,
   the default, and Propose the plan). Set `round:` on the item. **Never** plan or build from it unless the user picks
   Propose the plan.
-- **`plan`** (Propose a plan, features): build the plan page `<ID>-plan.html` straight away from the item and its
+- **`plan`** *[lane 3]* (Propose a plan, features): build the plan page `<ID>-plan.html` straight away from the item and its
   chats; unsure points are open decisions with your pick. Set `round:`. **Build nothing.**
-- **`feedback-<board>`** (a page was sent): see "Handling a sent round". On a plan page only **Approve the plan**
+- **`feedback-<board>`** *[lane 3]* (a page was sent): see "Handling a sent round". On a plan page only **Approve the plan**
   applies it (`plan-feature`, `save-plan`); **Change something** means a revised plan page; nothing picked means do
   nothing and close it with a status message.
-- **`revise`** (Revise the plan): a revision round (`orchestrator.py revise-round`), then the revised plan page.
+- **`revise`** *[lane 3]* (Revise the plan): a revision round (`orchestrator.py revise-round`), then the revised plan page.
   **Change the plan only when that page is approved** (`save-plan --project`).
-- **`start`** (▶ Start, or Approve & start on a proposal):
+- **`start`** *[lane 4 or 5]* (▶ Start, or Approve & start on a proposal):
   - `note: approved fix: <section>`: build **exactly that proposal**, nothing more or different.
   - `note: queue after X`: leave it planned; start it as soon as X is done.
-  - `note: parallel with X`: its own worktree (`orchestrator.py worktree`).
-  - Otherwise one item at a time. Uncommitted changes in the way: ask in the item's chat, **never stash**.
+  - `note: parallel with X`: its own worktree (`orchestrator.py worktree`) and build helper (Lanes, 5).
+  - Otherwise the build queue (Lanes, 4): one at a time. Uncommitted changes in the way: ask in the item's chat
+    (with `--waiting`), **never stash**.
   - The work: branch `item/<ID>-<slug>`, `status: doing`, a `## Progress` note, `serve_board.py progress` steps.
     Finished: commit, `## Summary` + `## Evidence` (ending with **To check:**), `status: done`,
     `orchestrator.py review`, `progress --done`. **Never** set verified yourself.
-- **`merge`** (Merge & done; the page set `status: merging`): merge **now, before anything else**: `git switch main`,
+- **`merge`** *[lane 2]* (Merge & done; the page set `status: merging`): merge **now, before anything else**: `git switch main`,
   `git merge --no-ff <branch>`, remove its worktree, **delete the branch** (a replayed copy's original too), then
   `status: verified` and a history line. Only that makes it verified. If the merge changed the skill and the repo
   publishes it (`tools/build_package.py`), refresh that copy with the merge's message: it bumps the version. Tell
   the user the new version; **never push**. If it can't merge, leave it `merging` and say why at once.
-- **`reopen`**: fix it on the same branch, new `## Evidence`, done again. Empty note: ask on a round page.
-- **`cancel`** (■ Stop): commit the work as `wip:` on its branch, back to `planned`, keep the branch, update
+- **`reopen`** *[lane 4 or 5]*: fix it on the same branch, new `## Evidence`, done again. Empty note: ask on a round page.
+- **`cancel`** *[lane 2]* (■ Stop): commit the work as `wip:` on its branch, back to `planned`, keep the branch, update
   Progress. **Never** merge, reset or delete.
-- **`chat`** on an item: append `## Claude · YYYY-MM-DD HH:MM` and a short reply to `chat/<ID>.md` (the user's
+- **`chat`** *[lane 3, or the helper waiting on it]* on an item: append `## Claude · YYYY-MM-DD HH:MM` and a short reply to `chat/<ID>.md` (the user's
   message is already saved there: **never add it again**, never rewrite earlier messages). Don't change status or
   links from a chat.
-- **`chat-project`** (Ask Claude): answer from the whole plan in `chat/project.md`. **Never** create or change items,
+- **`chat-project`** *[lane 3]* (Ask Claude): answer from the whole plan in `chat/project.md`. **Never** create or change items,
   decisions or code from it; suggest **Make it an item**.
-- **`explain`**: append to `explain/<ID>.md`, going deeper each level; never rewrite earlier sections. `note: answer:
+- **`explain`** *[lane 3]*: append to `explain/<ID>.md`, going deeper each level; never rewrite earlier sections. `note: answer:
   …` explains that one answer only; a whole-item explain has no fix or code sketch.
-- **`explain-<board>-<qid>`** (Explain more on a round): write the HTML to its `answer_file`.
-- **`decision`** (a proposed decision turned down): reply in its History or write a new proposed decision that
+- **`explain-<board>-<qid>`** *[lane 3]* (Explain more on a round): write the HTML to its `answer_file`.
+- **`decision`** *[lane 3]* (a proposed decision turned down): reply in its History or write a new proposed decision that
   supersedes it, and adapt the work.
-- **`retype`**: run `orchestrator.py retype`, commit, and triage it again if it's still in the inbox.
-- **`drop`** (a log or capture): one inbox item per distinct problem, each pointing at its lines; check for
+- **`retype`** *[lane 2]*: run `orchestrator.py retype`, commit, and triage it again if it's still in the inbox.
+- **`drop`** *[lane 3]* (a log or capture): one inbox item per distinct problem, each pointing at its lines; check for
   duplicates first; then `drops/<id>.md`.
-- **`wrapup`**: let running tasks finish, write Progress notes, stop the waiter, then say it's safe. `note: cancel`
+- **`wrapup`** *[lane 2]*: let running tasks finish, write Progress notes, stop the waiter, then say it's safe. `note: cancel`
   means carry on.
-- **`planchange`** (retired): change nothing in `milestones/`; if work is asked for, plan it as a feature.
+- **`planchange`** *[lane 2]* (retired): change nothing in `milestones/`; if work is asked for, plan it as a feature.
 - A test failing outside your item: don't fix it there; file it with `orchestrator.py failure`.
 
 ## Files

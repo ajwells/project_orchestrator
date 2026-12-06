@@ -291,6 +291,15 @@
   .strip.waitp.wold { background: var(--soft); border-color: var(--line); color: var(--muted); } .strip.waitp.wold b { color: var(--muted); }
   .waitp.wold .dot, .waitp.wold .wdot { background: var(--muted); animation: none; } .wline.waitp.wold, .wnow.waitp.wold { color: var(--muted); }
   /* BUG-009: several tasks: one line (the latest step clipped with …) and a ▾ all N dropdown */
+  /* FEAT-028: lanes (Answering · Building · Parallel) and a helper's question (Waiting on you) */
+  .strip.lanes { white-space: nowrap; } .strip.lanes > * { flex: none; } .strip.lanes > .sp { flex: 1; }
+  .strip.lanes .ln { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; } .strip.lanes .ln small { color: var(--muted); }
+  .strip.lanes .lsep { color: var(--muted); }
+  .strip.ask { background: var(--bad-soft); border-color: var(--bad); color: var(--ink); } .strip.ask b { color: var(--bad); }
+  .strip.ask { white-space: nowrap; } .strip.ask > * { flex: none; } .strip.ask > .sp { flex: 1; }
+  .strip.ask .aq { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .strip.ask .dot { background: var(--bad); animation: wpulse 1s infinite; }
+  .wline.ask { color: var(--bad); font-weight: 600; } .wline.ask small { font-weight: 400; color: var(--muted); } .ask .wdot { background: var(--bad); }
   .strip.multi { position: relative; white-space: nowrap; } .strip.multi > * { flex: none; } .strip.multi > .sp { flex: 1; }
   .strip.multi .slast { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .sall { font: 600 12.5px var(--ui); color: var(--accent); background: var(--card); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 999px; padding: 1px 9px; cursor: pointer; }
@@ -609,11 +618,12 @@
     if (un || lim || stalled() || cx) c = c || {};
     if (c) { c.__u = (un || cx ? (un ? un.k + ":" + un.pct : "") + ":" + ut : "") + "|" + (stalled() ? QT : ""); c.__lim = lim; }
     const old = claude || {}, wasOn = claudeOn();
+    const askSig = x => Object.entries(x.items || {}).map(([k, v]) => v && v.ask ? k + ":" + v.ask.at : "").join();   /* FEAT-028: a new or answered question redraws everything */
     const cChanged = JSON.stringify(c) !== JSON.stringify(claude); claude = c;
     const nw = c || {};
     /* heartbeat or step text only: "status" redraws just the strip, so scrolled boxes stay put.
        A new step in a task's log (__s) is a full redraw: the live panel and roadmap line show it. */
-    const cKind = !cChanged ? false : old.state === nw.state && old.item === nw.item && old.__q === nw.__q && old.__s === nw.__s && old.__lim === nw.__lim && JSON.stringify(old.waiting) === JSON.stringify(nw.waiting) && wasOn === claudeOn() ? "status" : true;
+    const cKind = !cChanged ? false : old.state === nw.state && old.item === nw.item && old.__q === nw.__q && old.__s === nw.__s && old.__lim === nw.__lim && JSON.stringify(old.waiting) === JSON.stringify(nw.waiting) && askSig(old) === askSig(nw) && wasOn === claudeOn() ? "status" : true;
     if (s === sig && !force) return cKind;
     bad = [];   /* BUG-019: the new signature is stored at the end, once every file has been read */
     const readAll = async (dir, files) => (await Promise.all(files.filter(f => f.name.endsWith(".md")).map(async f => {
@@ -1060,6 +1070,8 @@
     return `<div class="strip waitp ${w.old ? "wold" : ""}" title="${esc(w.list.map(waitOne).join("\n"))}"><span class="dot"></span><b>${n > 1 ? n + " permission prompts waiting in the terminal" : "Claude is waiting for your permission in the terminal"}</b>&nbsp;${w.message ? "“" + esc(w.message) + "”" : ""}${n > 1 ? " and " + (n - 1) + " more" : w.item ? " · on " + esc(w.item) : ""} · for ${mins(Date.now() - w.at)}${w.old ? " · may already be answered" : ""}${qs}</div>`; };
   function workLine(i) {
     if (waitsHere(i)) return waitLine(i, "wline");
+    const ak = askOf(i);   /* FEAT-028 */
+    if (ak) return `<button class="wline ask" data-item="${esc(i.h.id)}" title="Open it and answer in its chat"><span class="wdot"></span>waiting on you: “${esc(ak.q)}” <small>· ${mins(Date.now() - ak.at)} · answer in its chat</small></button>`;
     if (i.h.status !== "doing") return "";
     const run = runOf(i), last = run[run.length - 1]; if (!last) return "";
     const stale = Date.now() - last.at > 15 * 60e3;
@@ -1308,6 +1320,10 @@
   function needs() {
     const inbox = I.filter(i => i.h.status === "inbox"), review = I.filter(i => i.h.status === "done");
     let out = "";
+    const ak = askList().map(a => ({ a, i: I.find(x => x.h.id === a.id) })).filter(x => x.i);   /* FEAT-028 */
+    if (ak.length) out += `<div class="rhead"><h3 class="sub">Claude is asking <small>${ak.length}</small></h3></div>
+      <p class="foot" style="margin-top:0">Claude stopped on ${ak.length > 1 ? "these" : "this"} to ask you something. Open it and answer in its chat; Claude carries on from there.</p>
+      <div class="items" style="margin-left:0">${ak.map(x => itemRow(x.i)).join("")}</div>`;
     const mg = merging();   /* BUG-037 */
     if (mg.length) out += `<div class="rhead"><h3 class="sub">Merging <small>${mg.length}</small></h3></div>
       <p class="foot" style="margin-top:0">You pressed <b>Merge &amp; done</b>; Claude hasn't merged ${mg.length > 1 ? "these" : "this"} yet. ${mg.length > 1 ? "They move" : "It moves"} to Done once merged.</p>
@@ -1888,12 +1904,24 @@
         ${hist ? `<details class="dhist" open><summary>History</summary><div class="md">${mdLite(hist.text)}</div></details>` : ""}
         <p class="foot">File: <code>.orchestrator/${esc(d.file)}</code></p></div>`;
   }
+  /* FEAT-028: a helper's open question: claude.items[ID].ask = {q, at} (serve_board.py progress --waiting), until answered */
+  const askList = () => Object.entries((claude && claude.items) || {}).filter(([, v]) => v && v.ask && v.ask.q)
+    .map(([id, v]) => ({ id, q: String(v.ask.q), at: +v.ask.at })).sort((a, b) => a.at - b.at);
+  const askOf = i => askList().find(a => a.id === i.h.id);
+  const LANES = [["answer", "Answering"], ["build", "Building"], ["parallel", "Parallel"]];
+  function laneStrip(runs, queued, qs) {
+    const by = k => runs.filter(r => (r.lane || "build") === k && !r.stale);
+    const segs = LANES.map(([k, t]) => { const rs = by(k); if (!rs.length && !(k === "build" && queued)) return "";
+      const what = rs.map(r => `<button class="lnk" data-item="${esc(r.id)}" title="Open ${esc(r.id)}">${esc(r.id)}</button>: ${esc(r.step)}`).join(", ");
+      return `<span class="ln" title="${esc(t + ": " + rs.map(r => r.id + ": " + r.step).join(", "))}"><b>${t}</b>${k === "build" && queued ? ` <small>(${queued} queued)</small>` : ""}&nbsp;${what || "<small>nothing yet</small>"}</span>`; }).filter(Boolean);
+    return `<div class="strip live lanes"><span class="dot"></span>${segs.join('<span class="lsep">·</span>')}${qs}</div>`;
+  }
   function stripRuns(its) {   /* BUG-009: every running task (doing, or a fresh entry in claude.items), its latest step, stale after 15 min */
     const ids = [...new Set([...I.filter(i => i.h.status === "doing").map(i => i.h.id), ...its.map(([k]) => k)])];
     return ids.map(id => {
       const i = I.find(x => x.h.id === id), run = i ? runOf(i) : [], last = run[run.length - 1], v = (claude && claude.items || {})[id] || {};
       const la = last ? +last.at || 0 : 0, va = +v.at || 0, at = Math.max(la, va);
-      return { id, step: (va > la ? v.step : last && last.step) || "working", at, stale: !at || Date.now() - at > 15 * 60e3 };
+      return { id, step: (va > la ? v.step : last && last.step) || "working", at, lane: v.lane || "", stale: !at || Date.now() - at > 15 * 60e3 && !v.ask };
     });
   }
   app.addEventListener("click", e => {   /* BUG-009: ▾ all N opens or closes the list; a row opens its task (the item handler) and closes the list */
@@ -1956,13 +1984,16 @@
     const idle = !(c.state === "working" && age < 15 * 60e3) && !Object.values(c.items || {}).some(v => Date.now() - (+v.at || 0) < 15 * 60e3);
     const wrapping = !!(c.wrapup && c.wrapup.state) || !!(UI.wrapAsked && Date.now() - UI.wrapAsked < 10 * 60e3 && !(+c.wrapped_at >= UI.wrapAsked));
     const qs = `<span class="sp"></span>${tip.length ? `<span class="qn" title="Queued for Claude:&#10;${esc(tip.join("\n"))}">${tip.length} queued</span>` : "queue empty"}${usageBars()}${ctxMeter(idle, wrapping)}`;
-    const its = Object.entries(c.items || {}).filter(([, v]) => Date.now() - (+v.at || 0) < 15 * 60e3);
-    const w = waitingOn(), hit = limitHit();
+    const its = Object.entries(c.items || {}).filter(([, v]) => Date.now() - (+v.at || 0) < 15 * 60e3 || (v.ask));
+    const w = waitingOn(), hit = limitHit(), asks = askList();
     if (w) return waitStrip(w, qs);
+    if (asks.length) { const a = asks[0];   /* FEAT-028: a helper stopped to ask you; your reply in its chat resumes it */
+      return `<div class="strip ask" title="${esc(asks.map(x => x.id + ": " + x.q).join(" · "))}"><span class="dot"></span><span class="aq"><b>Waiting on you</b>&nbsp;· <button class="lnk" data-item="${esc(a.id)}" title="Open ${esc(a.id)} and answer in its chat">${esc(a.id)}</button>: “${esc(a.q)}” · ${mins(Date.now() - a.at)} · answer in its chat${asks.length > 1 ? ` · and ${asks.length - 1} more` : ""}</span>${qs}</div>`; }
     const wr = wrapStrip(c, qs); if (wr) return wr;   /* TASK-027 */
     if (hit) return `<div class="strip lim"><span class="dot"></span><b>Claude reached the ${hit.k === "seven_day" ? "weekly " : ""}usage limit${hit.reset ? " · back at " + atTime(hit.reset) : ""}.</b>&nbsp;${Q.length ? "Your requests wait in the queue." : "Anything you ask waits in the queue."}${qs}</div>`;
     if (stalled()) return `<div class="strip lim"><span class="dot"></span><b>Claude hasn't picked up your requests since ${atTime(QT)}</b>${qs}</div>`;
     const runs = stripRuns(its);
+    if (c.state === "working" && age < 15 * 60e3 && runs.some(r => r.lane)) return laneStrip(runs, lined.length, qs);   /* FEAT-028 */
     if (c.state === "working" && age < 15 * 60e3 && runs.length > 1) {   /* BUG-009: one line, the latest step, and a dropdown of every running task */
       const now = Date.now(), top = runs.reduce((a, r) => (r.at || 0) > (a.at || 0) ? r : a), open = !!UI.stripOpen;
       return `<div class="strip live multi"><span class="dot"></span><span class="sn"><b>Claude</b>&nbsp;on ${runs.length} tasks ·</span><span class="slast" title="${esc(top.id + ": " + top.step)}">${esc(top.id)}: ${esc(top.step)}</span>`
@@ -1983,7 +2014,7 @@
   function render() {
     const name = (P && P.h.name) || "Project Orchestrator";
     document.title = (waitingOn() ? "⚠ " : limitHit() ? "⏸ " : "") + name + " · " + ({ plan: "Plan", tracker: "Tracker", decisions: "Decisions", ask: "Ask Claude" }[UI.tab] || "Tracker");
-    const inbox = I.filter(i => i.h.status === "inbox").length, review = I.filter(i => i.h.status === "done").length + proposedDecs().length;
+    const inbox = I.filter(i => i.h.status === "inbox").length, review = I.filter(i => i.h.status === "done").length + proposedDecs().length + askList().filter(a => I.some(x => x.h.id === a.id)).length;
     setFav(inbox + review > 0);   /* FEAT-027: the icon gets an amber dot while Needs you has anything */
     const focus = document.activeElement && document.activeElement.id === "qat";
     const draft = document.getElementById("qat") ? document.getElementById("qat").value : "";

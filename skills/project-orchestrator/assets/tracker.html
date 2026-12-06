@@ -297,6 +297,8 @@
   .strip.lanes .lsep { color: var(--muted); }
   .strip.ask { background: var(--bad-soft); border-color: var(--bad); color: var(--ink); } .strip.ask b { color: var(--bad); }
   .strip.ask { white-space: nowrap; } .strip.ask > * { flex: none; } .strip.ask > .sp { flex: 1; }
+  .strip.quiet { white-space: nowrap; } .strip.quiet > * { flex: none; } .strip.quiet > .sp { flex: 1; }
+  .strip.quiet .aq { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .strip.ask .aq { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .strip.ask .dot { background: var(--bad); animation: wpulse 1s infinite; }
   .wline.ask { color: var(--bad); font-weight: 600; } .wline.ask small { font-weight: 400; color: var(--muted); } .ask .wdot { background: var(--bad); }
@@ -2003,6 +2005,10 @@
     }
     if (c.state === "working" && age < 15 * 60e3)
       return `<div class="strip live"><span class="dot"></span><b>Claude</b>&nbsp;${c.item ? (I.some(x => x.h.id === c.item) ? `<button class="lnk" data-item="${esc(c.item)}" title="Open ${esc(c.item)}">${esc(c.item)}</button>&nbsp;· ` : esc(c.item) + " · ") : ""}${esc(c.step || "working")}${wrapBtn(qs)}${qs}</div>`;
+    const quiet = I.filter(i => i.h.status === "doing" && !askOf(i)).map(i => { const r = runOf(i), l = r[r.length - 1]; return { i, l, at: l ? +l.at || 0 : 0 }; })
+      .filter(x => Date.now() - x.at > 15 * 60e3).sort((a, b) => a.at - b.at);   /* BUG-042: a build gone quiet says so */
+    if (quiet.length) { const x = quiet[0];
+      return `<div class="strip lim quiet" title="${esc(quiet.map(q => q.i.h.id + ": " + (q.l ? q.l.step : "no step yet")).join(" · "))}"><span class="dot"></span><span class="aq"><b><button class="lnk" data-item="${esc(x.i.h.id)}" title="Open ${esc(x.i.h.id)}">${esc(x.i.h.id)}</button>: ${x.at ? "no update for " + mins(Date.now() - x.at) : "no progress reported yet"}</b>${x.l ? ` · last: ${esc(x.l.step)}` : ""}${quiet.length > 1 ? ` · and ${quiet.length - 1} more` : ""}</span>${qs}</div>`; }
     if (c.state === "listening" && age < 30e3)
       return `<div class="strip on"><span class="dot"></span><b>Claude</b>&nbsp;connected · listening for your buttons${wrapBtn(qs)}${qs}</div>`;
     return `<div class="strip"><span class="dot"></span><b>Claude</b>&nbsp;not connected to this project. The page still works; ${Q.length ? "your requests wait in the queue and run when a session starts here" : "anything you ask Claude waits in the queue until a session starts here"}.${qs}</div>`;

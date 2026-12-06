@@ -175,6 +175,11 @@ terminal.
 A helper then hands back `WAITING: <question>`; when the user's reply arrives (`chat` on that item), SendMessage it
 to that same helper. **Never** leave a question only in a Progress note or in the terminal (BUG-042).
 
+**An answer resumes the work (BUG-042):** when the user answers an item that is waiting on them (or paused for their
+call), run `serve_board.py progress --item <ID> --step "resuming: <their answer, short>"` **first**, before handing it
+to the helper or carrying on yourself. That clears the red strip and shows the build moving. Then report a step for
+each real step, as in any build, and `--done` only when it is finished. A reply is not the end of the work.
+
 **Without a helper tool** (no Agent tool, or it fails): do every lane yourself, in turn, as one session; still use
 `--lane` and `--waiting`.
 
@@ -214,6 +219,8 @@ as `planner-<event>-<ID>`; handle every event the waiter lists, oldest first, th
   - The work: branch `item/<ID>-<slug>`, `status: doing`, a `## Progress` note, `serve_board.py progress` steps.
     Finished: commit, `## Summary` + `## Evidence` (ending with **To check:**), `status: done`,
     `orchestrator.py review`, `progress --done`. **Never** set verified yourself.
+  - **Stopping part-way** (a question, a choice between options, a blocker): `--waiting "<what you need>"` and the
+    item's chat, as in Lanes. **Never** `--done`, and never only the Progress note: `--done` is for finished work.
 - **`merge`** *[lane 2]* (Merge & done; the page set `status: merging`): merge **now, before anything else**: `git switch main`,
   `git merge --no-ff <branch>`, remove its worktree, **delete the branch** (a replayed copy's original too), then
   `status: verified` and a history line. Only that makes it verified. If the merge changed the skill and the repo
@@ -224,7 +231,8 @@ as `planner-<event>-<ID>`; handle every event the waiter lists, oldest first, th
   Progress. **Never** merge, reset or delete.
 - **`chat`** *[lane 3, or the helper waiting on it]* on an item: append `## Claude · YYYY-MM-DD HH:MM` and a short reply to `chat/<ID>.md` (the user's
   message is already saved there: **never add it again**, never rewrite earlier messages). Don't change status or
-  links from a chat.
+  links from a chat. If the item was waiting on the user, the message is their answer: **resume it** (Lanes, "An
+  answer resumes the work"): first the `resuming:` step, then the build's steps.
 - **`chat-project`** *[lane 3]* (Ask Claude): answer from the whole plan in `chat/project.md`. **Never** create or change items,
   decisions or code from it; suggest **Make it an item**.
 - **`explain`** *[lane 3]*: append to `explain/<ID>.md`, going deeper each level; never rewrite earlier sections. `note: answer:

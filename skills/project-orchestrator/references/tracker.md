@@ -432,9 +432,12 @@ and ## Evidence (ending with **To check:**) in <repo>/.orchestrator/items/<ID>.m
 Never edit or commit .orchestrator files inside the worktree, never merge, push or start other items, never
 prompt in the terminal. If you need the user: write it in <repo>/.orchestrator/chat/<ID>.md as `## Claude · <time>`,
 run `progress --item <ID> --waiting "<question>"`, and reply `WAITING: <question>`; you'll get the answer by message.
+When it comes: first `progress --item <ID> --step "resuming: <the answer, short>"`, then carry on with a step for
+each real step, and `--done` only when finished.
 ```
 
-When a helper hands back, commit `.orchestrator/` in the main repo (`<ID>: <what>`), tell the user in a line, and
+When the user answers a waiting build, write the `resuming:` step yourself before you SendMessage the answer, so the
+page moves at once. When a helper hands back, commit `.orchestrator/` in the main repo (`<ID>: <what>`), tell the user in a line, and
 give the next press (quick answers) or start the next queued build.
 
 ### Test failures outside the item
